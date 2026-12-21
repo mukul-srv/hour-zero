@@ -8,9 +8,12 @@ export interface CmdResult {
   stderr: string;
 }
 
-export function cmd(bin: string, args: string[], cwd?: string, timeoutMs = 120_000, env?: NodeJS.ProcessEnv): CmdResult {
-  const r = spawnSync(resolveBin(bin, env ?? process.env), args, {
+/** `shell` is only for Windows .cmd shims (npm); the resolved path is quoted because it may contain spaces. */
+export function cmd(bin: string, args: string[], cwd?: string, timeoutMs = 120_000, env?: NodeJS.ProcessEnv, shell = false): CmdResult {
+  const path = resolveBin(bin, env ?? process.env);
+  const r = spawnSync(shell && path.includes(' ') ? `"${path}"` : path, args, {
     cwd,
+    shell,
     encoding: 'utf8',
     timeout: timeoutMs,
     stdio: ['ignore', 'pipe', 'pipe'],

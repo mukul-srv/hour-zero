@@ -9,7 +9,7 @@ import { openRun } from '../state/resume.js';
 import { StateStore, type RunState } from '../state/store.js';
 import { analyseAll } from './archaeologist.js';
 import { proposeFix } from './fixer.js';
-import { scribeTick } from './scribe.js';
+import { appendSummary, scribeTick } from './scribe.js';
 import { verifyFix } from './verifier.js';
 import { heartbeat, watch } from './watcher.js';
 
@@ -113,6 +113,7 @@ export async function runCrew(opts: CrewOptions): Promise<{ resumed: boolean; st
     state.delivered.push(item.feedItemId);
   }
   const verdict = scribeTick(ledger, runDir, config, now());
+  await appendSummary(ledger, runDir, config, now());
   log(`scribe final tick: chain ${verdict.ok ? 'valid' : 'INVALID'}`);
   return { resumed, state };
 }

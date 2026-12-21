@@ -4,7 +4,7 @@ Scope from `03-HANDOFF-for-teammate.md` section 3: replace the typed mocks for t
 
 Contract rules kept in every phase: JSON in, JSON out, idempotent (resume may replay a step), no hidden state outside `state/store.ts`.
 
-## Phases (one branch and one PR each, stacked)
+## Phases (one branch and one PR each, stacked: #4 <- #5 <- #6 <- #7 <- #8 <- #9)
 
 | # | Branch | Delivers | Done when |
 |---|---|---|---|

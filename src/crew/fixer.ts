@@ -19,7 +19,7 @@ export function proposeFix(exposure: ExposureReport, pkgName: string, openFixes:
     advisoryId: exposure.advisoryId,
     tag: exposure.tag,
     branch,
-    prUrl: run.prUrl,
+    prUrl: `mock://pull/${branch}`,
     tirionRunId: run.tirionRunId,
     diffStat: run.diffStat,
     needsHuman: reasons.length > 0,

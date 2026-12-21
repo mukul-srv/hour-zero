@@ -1,0 +1,84 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type { LedgerEntry } from '../contracts/types.js';
+import { ROOT, type HzConfig } from '../config.js';
+import { deadlinesFor, hoursLeft } from '../ledger/clock.js';
+
+export interface AdvisoryRow {
+  advisoryId: string;
+  package: string;
+  summary: string;
+  awarenessAt: string;
+  deadlines: Array<{ label: string; dueAt: string; hoursLeft: number }>;
+  exposure: Array<{ tag: string; status: string; role?: string; resolvedVersion?: string; support?: string }>;
+  fixes: Array<{ tag: string; prUrl?: string; needsHuman: boolean; reason?: string; supersedes?: string }>;
+  gates: Array<{ tag: string; prRef: string; testsPassed: boolean; sonarGate: string; mergeAllowed: boolean; merged: boolean }>;
+  human: string[];
+}
+
+const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+
+export function buildRows(entries: readonly LedgerEntry[], config: HzConfig, now: Date): AdvisoryRow[] {
+  const rows: AdvisoryRow[] = [];
+  for (const aw of entries.filter((e) => e.type === 'awareness')) {
+    const id = aw.advisoryId ?? '';
+    const mine = entries.filter((e) => e.advisoryId === id);
+    const merged = new Set(mine.filter((e) => e.type === 'merge').map((e) => str(e.payload['prRef'])));
+    const row: AdvisoryRow = {
+      advisoryId: id,
+      package: str(aw.payload['package']) ?? '?',
+      summary: str(aw.payload['summary']) ?? '',
+      awarenessAt: aw.recordedAt,
+      deadlines: deadlinesFor(aw.recordedAt, config.clockTemplate).map((d) => ({ label: d.label, dueAt: d.dueAt, hoursLeft: hoursLeft(d.dueAt, now) })),
+      exposure: mine.filter((e) => e.type === 'exposure').map((e) => ({ tag: str(e.payload['tag']) ?? '?', status: str(e.payload['status']) ?? '?', ...opt('role', e.payload['role']), ...opt('resolvedVersion', e.payload['resolvedVersion']), ...opt('support', e.payload['support']) })),
+      fixes: mine.filter((e) => e.type === 'fix').map((e) => ({ tag: str(e.payload['tag']) ?? '?', ...opt('prUrl', e.payload['prUrl']), needsHuman: e.payload['needsHuman'] === true, ...opt('reason', e.payload['reason']), ...opt('supersedes', e.payload['supersedes']) })),
+      gates: mine.filter((e) => e.type === 'gate').map((e) => ({ tag: str(e.payload['tag']) ?? '?', prRef: str(e.payload['prRef']) ?? '', testsPassed: e.payload['testsPassed'] === true, sonarGate: str(e.payload['sonarGate']) ?? 'NONE', mergeAllowed: e.payload['mergeAllowed'] === true, merged: merged.has(str(e.payload['prRef'])) })),
+      human: [],
+    };
+    for (const f of row.fixes) if (f.needsHuman) row.human.push(`${f.tag}: fix needs a human (${f.reason ?? 'unspecified'})`);
+    for (const g of row.gates) if (!g.mergeAllowed) row.human.push(`${g.tag}: merge blocked (tests ${g.testsPassed ? 'pass' : 'fail'}, gate ${g.sonarGate})`);
+    for (const x of row.exposure) if (x.status === 'unknown') row.human.push(`${x.tag}: exposure unknown`);
+    for (const d of row.deadlines) if (d.hoursLeft < 0) row.human.push(`${d.label} is overdue; a human decides what to file`);
+    rows.push(row);
+  }
+  return rows;
+}
+
+function opt<K extends string>(key: K, value: unknown): Partial<Record<K, string>> {
+  return typeof value === 'string' ? ({ [key]: value } as Record<K, string>) : {};
+}
+
+const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+export function renderMarkdown(rows: readonly AdvisoryRow[], now: Date): string {
+  const out = ['# Hour Zero Morning Report', '', `Generated ${now.toISOString()}. Readiness tool: drafts only, no regulator filing, no compliance claim.`, ''];
+  out.push('## Clock board', '', '| Advisory | Awareness | Deadline | Due | Hours left |', '|---|---|---|---|---|');
+  for (const r of rows) for (const d of r.deadlines) out.push(`| ${r.advisoryId} | ${r.awarenessAt} | ${d.label} | ${d.dueAt} | ${d.hoursLeft} |`);
+  for (const r of rows) {
+    out.push('', `## ${r.advisoryId} (${r.package})`, '', r.summary, '', `Awareness: ${r.awarenessAt}`, '');
+    out.push('| Release | Exposure | Role | Resolved | Support |', '|---|---|---|---|---|');
+    for (const x of r.exposure) out.push(`| ${x.tag} | ${x.status} | ${x.role ?? '-'} | ${x.resolvedVersion ?? '-'} | ${x.support ?? '-'} |`);
+    out.push('', '| Fix PR | Tag | Needs human | Note |', '|---|---|---|---|');
+    for (const f of r.fixes) out.push(`| ${f.prUrl ?? '-'} | ${f.tag} | ${f.needsHuman ? 'yes' : 'no'} | ${[f.reason, f.supersedes === undefined ? undefined : `supersedes ${f.supersedes}`].filter(Boolean).join('; ') || '-'} |`);
+    out.push('', '| Gate | Tag | Tests | Sonar | Merge allowed | Merged |', '|---|---|---|---|---|---|');
+    for (const g of r.gates) out.push(`| ${g.prRef} | ${g.tag} | ${g.testsPassed ? 'pass' : 'fail'} | ${g.sonarGate} | ${g.mergeAllowed ? 'yes' : 'no'} | ${g.merged ? 'yes' : 'no'} |`);
+    out.push('', '**Needs a human:** ' + (r.human.length === 0 ? 'nothing' : ''), ...r.human.map((h) => `- ${h}`));
+  }
+  return out.join('\n') + '\n';
+}
+
+export function renderHtml(rows: readonly AdvisoryRow[], now: Date, root: string = ROOT): string {
+  const template = readFileSync(resolve(root, 'src/report/template.html'), 'utf8');
+  const table = (head: string[], body: string[][]): string =>
+    `<table><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr>${body.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>`;
+  const parts: string[] = ['<h2>Clock board</h2>'];
+  parts.push(table(['Advisory', 'Awareness', 'Deadline', 'Due', 'Hours left'], rows.flatMap((r) => r.deadlines.map((d) => [esc(r.advisoryId), esc(r.awarenessAt), esc(d.label), esc(d.dueAt), `<span class="${d.hoursLeft < 0 ? 'bad' : 'ok'}">${d.hoursLeft}</span>`]))));
+  for (const r of rows) {
+    parts.push(`<h2>${esc(r.advisoryId)} (${esc(r.package)})</h2><p>${esc(r.summary)}</p><p>Awareness: ${esc(r.awarenessAt)}</p>`);
+    parts.push(table(['Release', 'Exposure', 'Role', 'Resolved', 'Support'], r.exposure.map((x) => [esc(x.tag), esc(x.status), esc(x.role ?? '-'), esc(x.resolvedVersion ?? '-'), esc(x.support ?? '-')])));
+    parts.push(table(['Fix PR', 'Tag', 'Needs human', 'Note'], r.fixes.map((f) => [esc(f.prUrl ?? '-'), esc(f.tag), f.needsHuman ? '<span class="bad">yes</span>' : 'no', esc([f.reason, f.supersedes === undefined ? undefined : `supersedes ${f.supersedes}`].filter(Boolean).join('; ') || '-')])));
+    parts.push(table(['Gate', 'Tag', 'Tests', 'Sonar', 'Merge allowed', 'Merged'], r.gates.map((g) => [esc(g.prRef), esc(g.tag), g.testsPassed ? 'pass' : 'fail', esc(g.sonarGate), g.mergeAllowed ? 'yes' : '<span class="bad">no</span>', g.merged ? 'yes' : 'no'])));
+    parts.push(`<p><strong>Needs a human:</strong> ${r.human.length === 0 ? 'nothing' : ''}</p>${r.human.length === 0 ? '' : `<ul>${r.human.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>`}`);
+  }
+  return template.replace('{{GENERATED}}', esc(now.toISOString())).replace('{{BODY}}', () => parts.join('\n'));
+}

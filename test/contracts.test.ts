@@ -40,8 +40,8 @@ describe('typed mocks', () => {
   it('archaeologist matches the seed expected blocks, is valid, and is idempotent', () => {
     for (const item of seed.items) {
       const a = toAdvisory(item);
-      const first = analyseAll(a, TAGS, seed);
-      expect(analyseAll(a, TAGS, seed)).toEqual(first);
+      const first = analyseAll(a, TAGS);
+      expect(analyseAll(a, TAGS)).toEqual(first);
       for (const r of first) {
         expect(exposureSchema(r), JSON.stringify(exposureSchema.errors)).toBe(true);
         expect(r.status).toBe(item.expected.perRelease[r.tag]!.status);
@@ -52,8 +52,8 @@ describe('typed mocks', () => {
   it('fixer: major bump needs a human, newer vite fix supersedes the older open one', () => {
     const v04 = seed.items.find((i) => i.feedItemId === 'replay-04')!;
     const v08 = seed.items.find((i) => i.feedItemId === 'replay-08')!;
-    const fix04 = analyseAll(toAdvisory(v04), TAGS, seed).map((e) => proposeFix(e, 'vite')!);
-    const exp08 = analyseAll(toAdvisory(v08), TAGS, seed);
+    const fix04 = analyseAll(toAdvisory(v04), TAGS).map((e) => proposeFix(e, 'vite')!);
+    const exp08 = analyseAll(toAdvisory(v08), TAGS);
     const fix08 = exp08.map((e) => proposeFix(e, 'vite', fix04)!);
     for (const f of [...fix04, ...fix08]) expect(fixSchema(f), JSON.stringify(fixSchema.errors)).toBe(true);
     const v100 = fix08.find((f) => f.tag === 'v1.0.0')!;
@@ -64,7 +64,7 @@ describe('typed mocks', () => {
   });
 
   it('fixer returns nothing for a not-exposed release', () => {
-    const decoy = analyseAll(toAdvisory(seed.items[1]!), TAGS, seed)[0]!;
+    const decoy = analyseAll(toAdvisory(seed.items[1]!), TAGS)[0]!;
     expect(proposeFix(decoy, 'next')).toBeUndefined();
   });
 

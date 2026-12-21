@@ -68,7 +68,7 @@ export async function runCrew(opts: CrewOptions): Promise<{ resumed: boolean; st
       if (result.kind === 'duplicate') return;
       canonicalId = result.canonicalId;
     }
-    const exposures = analyseAll({ ...advisory, canonicalId }, config.tags, seed);
+    const exposures = analyseAll({ ...advisory, canonicalId }, config.tags);
     for (const exposure of exposures) {
       await record(`exposure:${canonicalId}:${exposure.tag}`, { actor: 'archaeologist', type: 'exposure', advisoryId: canonicalId, payload: { ...exposure } });
     }

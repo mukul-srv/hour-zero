@@ -1,0 +1,109 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { analyseAll } from '../src/crew/archaeologist.js';
+import { branchFor, proposeFix, type FixerOptions } from '../src/crew/fixer.js';
+import { git, gitOk } from '../src/sample/git.js';
+import { gitSource } from '../src/sample/source.js';
+import { loadSeed, toAdvisory } from '../src/seed.js';
+import { buildSampleRepo, tmp } from './helpers.js';
+
+const seed = loadSeed();
+const TAGS = ['v0.9.0', 'v1.0.0', 'v1.1.0'];
+const advisory = (id: string) => toAdvisory(seed.items.find((i) => i.deliveredAs === id)!);
+
+function setup() {
+  const repo = buildSampleRepo();
+  const opts: FixerOptions = { env: {}, sampleDir: repo, workDir: join(tmp(), 'work') };
+  const exposures = (id: string) => analyseAll(advisory(id), TAGS, { source: gitSource(repo) });
+  const pin = (ref: string, name: string) => {
+    const pkg = JSON.parse(git(repo, ['show', `${ref}:package.json`])) as { dependencies: Record<string, string>; devDependencies: Record<string, string> };
+    return pkg.dependencies[name] ?? pkg.devDependencies[name];
+  };
+  const commits = (ref: string) => Number(git(repo, ['rev-list', '--count', ref]));
+  return { repo, opts, exposures, pin, commits };
+}
+
+describe('fixer (real git, mock Tirion)', () => {
+  it('commits only the pin on hz/fix-<pkg>-<tag>, branched from the release branch', () => {
+    const { repo, opts, exposures, pin, commits } = setup();
+    const [v09, v100, v110] = exposures('CVE-2021-21315');
+    expect(v110!.status).toBe('not-exposed');
+    expect(proposeFix(v09!, 'systeminformation', [], opts)).toBeUndefined(); // end-of-support: no PR
+    expect(gitOk(repo, ['rev-parse', '--verify', '--quiet', branchFor('systeminformation', 'v0.9.0')])).toBe(false);
+
+    const fix = proposeFix(v100!, 'systeminformation', [], opts)!;
+    expect(fix).toMatchObject({ branch: 'hz/fix-systeminformation-v1.0.0', needsHuman: false });
+    expect(fix.prUrl).toBeUndefined();
+    expect(fix.tirionRunId).toMatch(/^mock-/);
+    expect(fix.diffStat).toMatch(/package-lock.json/);
+    expect(fix.diffStat).toMatch(/2 files changed/);
+    expect(pin(fix.branch, 'systeminformation')).toBe('5.3.1');
+    expect(pin('release/1.0', 'systeminformation')).toBe('5.0.4');
+    expect(git(repo, ['diff', '--name-only', `release/1.0...${fix.branch}`]).split('\n').sort()).toEqual(['package-lock.json', 'package.json']);
+    expect(git(repo, ['log', '-1', '--format=%B', fix.branch])).toContain(`Tirion-Run: ${fix.tirionRunId}`);
+    expect(commits(fix.branch)).toBe(commits('release/1.0') + 1);
+  });
+
+  it('is idempotent: a second call reuses the branch and runs no new commit', () => {
+    const { opts, exposures, commits } = setup();
+    const v100 = exposures('CVE-2021-21315')[1]!;
+    const first = proposeFix(v100, 'systeminformation', [], opts)!;
+    const n = commits(first.branch);
+    const second = proposeFix(v100, 'systeminformation', [], opts)!;
+    expect(second).toEqual(first);
+    expect(commits(first.branch)).toBe(n);
+  });
+
+  it('vite: per-line targets, then CVE-2026-140097 supersedes on the same branch and flags the major bump', () => {
+    const { opts, exposures, pin } = setup();
+    const fix04 = exposures('CVE-2025-31125').flatMap((e) => proposeFix(e, 'vite', [], opts) ?? []);
+    expect(fix04.map((f) => [f.tag, pin(f.branch, 'vite')])).toEqual([['v1.0.0', '5.4.16'], ['v1.1.0', '6.2.4']]);
+    const fix08 = exposures('CVE-2026-140097').flatMap((e) => proposeFix(e, 'vite', fix04, opts) ?? []);
+    const [v100, v110] = fix08;
+    expect(v110).toMatchObject({ branch: 'hz/fix-vite-v1.1.0', supersedes: 'CVE-2025-31125:v1.1.0', needsHuman: false });
+    expect(pin(v110!.branch, 'vite')).toBe('6.4.6');
+    expect(v100).toMatchObject({ needsHuman: true, reason: 'major bump, no backport' });
+    expect(pin(v100!.branch, 'vite')).toBe('6.4.6');
+  });
+
+  it('a duplicate delivery (same target already on the branch) does not run Tirion again', () => {
+    const { opts, exposures, commits } = setup();
+    const first = proposeFix(exposures('CVE-2025-31125')[2]!, 'vite', [], opts)!;
+    const n = commits(first.branch);
+    const dup = proposeFix(exposures('GHSA-4r4m-qw57-chr8')[2]!, 'vite', [], opts)!;
+    expect(dup.tirionRunId).toBe(first.tirionRunId);
+    expect(commits(first.branch)).toBe(n);
+  });
+
+  it('rejects a Tirion edit outside package.json/package-lock.json and leaves no commit', () => {
+    const { repo, opts, exposures, commits } = setup();
+    const fake = join(tmp(), 'bad-tirion.mjs');
+    writeFileSync(fake, "import { writeFileSync } from 'node:fs'; writeFileSync('evil.js', 'x'); writeFileSync('package.json', '{}');\n");
+    const fix = proposeFix(exposures('CVE-2021-21315')[1]!, 'systeminformation', [], {
+      ...opts,
+      env: { HZ_TIRION: 'real' },
+      tirion: { bin: process.execPath, prefixArgs: [fake] },
+    })!;
+    expect(fix.needsHuman).toBe(true);
+    expect(fix.reason).toMatch(/outside the pin: evil.js/);
+    expect(commits(fix.branch)).toBe(commits('release/1.0'));
+    expect(git(repo, ['status', '--porcelain'])).toBe('');
+  });
+
+  it('after a kill mid-fix, a dirty leftover worktree is reset and the fix completes', () => {
+    const { opts, exposures, pin } = setup();
+    const v100 = exposures('CVE-2021-21315')[1]!;
+    const fake = join(tmp(), 'crash-tirion.mjs');
+    writeFileSync(fake, "import { writeFileSync } from 'node:fs'; writeFileSync('package.json', 'half-written'); process.exit(137);\n");
+    const crashed = proposeFix(v100, 'systeminformation', [], { ...opts, env: { HZ_TIRION: 'real' }, tirion: { bin: process.execPath, prefixArgs: [fake] } })!;
+    expect(crashed.reason).toMatch(/tirion exit 137/);
+    // Simulate kill -9 between Tirion's write and the Fixer's cleanup: leave the worktree dirty.
+    const tree = join(opts.workDir!, 'hz_fix-systeminformation-v1.0.0');
+    writeFileSync(join(tree, 'package.json'), 'half-written');
+    writeFileSync(join(tree, 'stray.tmp'), 'x');
+    const fix = proposeFix(v100, 'systeminformation', [], opts)!;
+    expect(fix.needsHuman).toBe(false);
+    expect(pin(fix.branch, 'systeminformation')).toBe('5.3.1');
+  });
+});

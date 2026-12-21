@@ -52,15 +52,16 @@ describe('typed mocks', () => {
   it('fixer: major bump needs a human, newer vite fix supersedes the older open one', () => {
     const v04 = seed.items.find((i) => i.feedItemId === 'replay-04')!;
     const v08 = seed.items.find((i) => i.feedItemId === 'replay-08')!;
-    const fix04 = analyseAll(toAdvisory(v04), TAGS).map((e) => proposeFix(e, 'vite')!);
+    const fix04 = analyseAll(toAdvisory(v04), TAGS).flatMap((e) => proposeFix(e, 'vite') ?? []);
     const exp08 = analyseAll(toAdvisory(v08), TAGS);
-    const fix08 = exp08.map((e) => proposeFix(e, 'vite', fix04)!);
+    const fix08 = exp08.flatMap((e) => proposeFix(e, 'vite', fix04) ?? []);
     for (const f of [...fix04, ...fix08]) expect(fixSchema(f), JSON.stringify(fixSchema.errors)).toBe(true);
     const v100 = fix08.find((f) => f.tag === 'v1.0.0')!;
     expect(v100.needsHuman).toBe(true);
     expect(v100.reason).toMatch(/major/);
     expect(fix08.find((f) => f.tag === 'v1.1.0')!.supersedes).toBe('CVE-2025-31125:v1.1.0');
-    expect(proposeFix(exp08[0]!, 'vite', fix04)).toEqual(proposeFix(exp08[0]!, 'vite', fix04));
+    expect(proposeFix(exp08[0]!, 'vite', fix04)).toBeUndefined(); // v0.9.0 is end-of-support: report only, no PR
+    expect(proposeFix(exp08[1]!, 'vite', fix04)).toEqual(proposeFix(exp08[1]!, 'vite', fix04));
   });
 
   it('fixer returns nothing for a not-exposed release', () => {

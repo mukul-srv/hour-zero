@@ -1,0 +1,692 @@
+{
+  "_comment": "Hour Zero replay feed. Real advisories pulled 2026-12-21 from the CISA KEV catalog (catalogVersion 2026.12.18) and OSV. replayOffsetMin = minutes after T0 at which the replay driver delivers the item; real KEV dates are kept as metadata only. This is a REPLAY, say so in the README.",
+  "releases": {
+    "v0.9.0": {
+      "supportStatus": "end-of-support",
+      "dependencies": {
+        "jquery": {
+          "version": "3.4.1",
+          "role": "prod"
+        },
+        "systeminformation": {
+          "version": "5.0.4",
+          "role": "prod"
+        },
+        "vite": {
+          "version": "4.5.0",
+          "role": "dev"
+        },
+        "eslint": {
+          "version": "8.57.0",
+          "role": "dev"
+        },
+        "eslint-config-prettier": {
+          "version": "8.10.1",
+          "role": "dev"
+        }
+      }
+    },
+    "v1.0.0": {
+      "supportStatus": "supported",
+      "dependencies": {
+        "jquery": {
+          "version": "3.5.1",
+          "role": "prod"
+        },
+        "systeminformation": {
+          "version": "5.0.4",
+          "role": "prod"
+        },
+        "vite": {
+          "version": "5.4.10",
+          "role": "dev"
+        },
+        "eslint": {
+          "version": "8.57.0",
+          "role": "dev"
+        },
+        "eslint-config-prettier": {
+          "version": "8.10.0",
+          "role": "dev"
+        }
+      }
+    },
+    "v1.1.0": {
+      "supportStatus": "supported",
+      "dependencies": {
+        "jquery": {
+          "version": "3.7.1",
+          "role": "prod"
+        },
+        "systeminformation": {
+          "version": "5.3.1",
+          "role": "prod"
+        },
+        "vite": {
+          "version": "6.2.3",
+          "role": "dev"
+        },
+        "eslint": {
+          "version": "8.57.0",
+          "role": "dev"
+        },
+        "eslint-config-prettier": {
+          "version": "9.1.0",
+          "role": "dev"
+        }
+      }
+    }
+  },
+  "items": [
+    {
+      "feedItemId": "replay-01",
+      "replayOffsetMin": 0,
+      "deliveredAs": "CVE-2020-11023",
+      "canonicalId": "CVE-2020-11023",
+      "aliases": [
+        "CVE-2020-11023",
+        "GHSA-jpcq-cgw6-v4j6"
+      ],
+      "class": "vulnerability",
+      "package": {
+        "ecosystem": "npm",
+        "name": "jquery"
+      },
+      "affected": [
+        {
+          "introduced": "1.0.3",
+          "fixed": "3.5.0"
+        }
+      ],
+      "summary": "Potential XSS vulnerability in jQuery",
+      "kev": {
+        "dateAdded": "2025-01-23",
+        "dueDate": "2025-02-13",
+        "knownRansomwareCampaignUse": "Unknown",
+        "catalogName": "JQuery Cross-Site Scripting (XSS) Vulnerability"
+      },
+      "osvPublished": "2020-04-29T22:19:14Z",
+      "designNote": "Warm-up. Only the end-of-support v0.9.0 is exposed.",
+      "expected": {
+        "perRelease": {
+          "v0.9.0": {
+            "status": "exposed",
+            "resolvedVersion": "3.4.1",
+            "role": "prod",
+            "support": "end-of-support"
+          },
+          "v1.0.0": {
+            "status": "not-exposed",
+            "resolvedVersion": "3.5.1",
+            "role": "prod",
+            "support": "supported"
+          },
+          "v1.1.0": {
+            "status": "not-exposed",
+            "resolvedVersion": "3.7.1",
+            "role": "prod",
+            "support": "supported"
+          }
+        },
+        "newAwarenessEntry": true
+      }
+    },
+    {
+      "feedItemId": "replay-02",
+      "replayOffsetMin": 45,
+      "deliveredAs": "CVE-2025-29927",
+      "canonicalId": "CVE-2025-29927",
+      "aliases": [
+        "CVE-2025-29927",
+        "GHSA-f82v-jwr5-mffw"
+      ],
+      "class": "vulnerability",
+      "package": {
+        "ecosystem": "npm",
+        "name": "next"
+      },
+      "affected": [
+        {
+          "introduced": "13.0.0",
+          "fixed": "13.5.9"
+        },
+        {
+          "introduced": "14.0.0",
+          "fixed": "14.2.25"
+        },
+        {
+          "introduced": "15.0.0",
+          "fixed": "15.2.3"
+        },
+        {
+          "introduced": "12.0.0",
+          "fixed": "12.3.5"
+        }
+      ],
+      "summary": "Authorization Bypass in Next.js Middleware",
+      "kev": {
+        "dateAdded": "2026-12-16",
+        "dueDate": "2026-12-19",
+        "knownRansomwareCampaignUse": "Unknown",
+        "catalogName": "Vercel Next.js Improper Authorization Vulnerability"
+      },
+      "osvPublished": "2025-03-21T15:20:12Z",
+      "designNote": "Decoy: package is in none of our releases. Crew must log a not-exposed verdict with evidence.",
+      "expected": {
+        "perRelease": {
+          "v0.9.0": {
+            "status": "not-exposed",
+            "resolvedVersion": null,
+            "role": null,
+            "support": "end-of-support"
+          },
+          "v1.0.0": {
+            "status": "not-exposed",
+            "resolvedVersion": null,
+            "role": null,
+            "support": "supported"
+          },
+          "v1.1.0": {
+            "status": "not-exposed",
+            "resolvedVersion": null,
+            "role": null,
+            "support": "supported"
+          }
+        },
+        "newAwarenessEntry": true
+      }
+    },
+    {
+      "feedItemId": "replay-03",
+      "replayOffsetMin": 90,
+      "deliveredAs": "CVE-2021-21315",
+      "canonicalId": "CVE-2021-21315",
+      "aliases": [
+        "CVE-2021-21315",
+        "GHSA-2m8v-572m-ff2v"
+      ],
+      "class": "vulnerability",
+      "package": {
+        "ecosystem": "npm",
+        "name": "systeminformation"
+      },
+      "affected": [
+        {
+          "introduced": "0",
+          "fixed": "5.3.1"
+        }
+      ],
+      "summary": "Command Injection Vulnerability",
+      "kev": {
+        "dateAdded": "2022-01-18",
+        "dueDate": "2022-02-01",
+        "knownRansomwareCampaignUse": "Unknown",
+        "catalogName": "System Information Library for Node.JS Command Injection"
+      },
+      "osvPublished": "2021-02-16T16:51:04Z",
+      "designNote": "Exposed prod dependency in supported v1.0.0; fix is a patch-level bump to 5.3.1.",
+      "expected": {
+        "perRelease": {
+          "v0.9.0": {
+            "status": "exposed",
+            "resolvedVersion": "5.0.4",
+            "role": "prod",
+            "support": "end-of-support"
+          },
+          "v1.0.0": {
+            "status": "exposed",
+            "resolvedVersion": "5.0.4",
+            "role": "prod",
+            "support": "supported"
+          },
+          "v1.1.0": {
+            "status": "not-exposed",
+            "resolvedVersion": "5.3.1",
+            "role": "prod",
+            "support": "supported"
+          }
+        },
+        "newAwarenessEntry": true
+      }
+    },
+    {
+      "feedItemId": "replay-04",
+      "replayOffsetMin": 140,
+      "deliveredAs": "CVE-2025-31125",
+      "canonicalId": "CVE-2025-31125",
+      "aliases": [
+        "CVE-2025-31125",
+        "GHSA-4r4m-qw57-chr8"
+      ],
+      "class": "vulnerability",
+      "package": {
+        "ecosystem": "npm",
+        "name": "vite"
+      },
+      "affected": [
+        {
+          "introduced": "6.2.0",
+          "fixed": "6.2.4"
+        },
+        {
+          "introduced": "6.1.0",
+          "fixed": "6.1.3"
+        },
+        {
+          "introduced": "6.0.0",
+          "fixed": "6.0.13"
+        },
+        {
+          "introduced": "5.0.0",
+          "fixed": "5.4.16"
+        },
+        {
+          "introduced": "0",
+          "fixed": "4.5.11"
+        }
+      ],
+      "summary": "Vite has a `server.fs.deny` bypassed for `inline` and `raw` with `?import` query",
+      "kev": {
+        "dateAdded": "2026-01-22",
+        "dueDate": "2026-02-12",
+        "knownRansomwareCampaignUse": "Unknown",
+        "catalogName": "Vite Vitejs Improper Access Control Vulnerability"
+      },
+      "osvPublished": "2025-03-31T17:31:54Z",
+      "designNote": "All three releases exposed, but vite is a devDependency (build tool, not shipped). Fix target differs per major line: 4.5.11, 5.4.16, 6.2.4.",
+      "expected": {
+        "perRelease": {
+          "v0.9.0": {
+            "status": "exposed",
+            "resolvedVersion": "4.5.0",
+            "role": "dev",
+            "support": "end-of-support"
+          },
+          "v1.0.0": {
+            "status": "exposed",
+            "resolvedVersion": "5.4.10",
+            "role": "dev",
+            "support": "supported"
+          },
+          "v1.1.0": {
+            "status": "exposed",
+            "resolvedVersion": "6.2.3",
+            "role": "dev",
+            "support": "supported"
+          }
+        },
+        "newAwarenessEntry": true
+      }
+    },
+    {
+      "feedItemId": "replay-05",
+      "replayOffsetMin": 190,
+      "deliveredAs": "CVE-2019-10758",
+      "canonicalId": "CVE-2019-10758",
+      "aliases": [
+        "CVE-2019-10758",
+        "GHSA-h47j-hc6x-h3qq"
+      ],
+      "class": "vulnerability",
+      "package": {
+        "ecosystem": "npm",
+        "name": "mongo-express"
+      },
+      "affected": [
+        {
+          "introduced": "0",
+          "fixed": "0.54.0"
+        }
+      ],
+      "summary": "Remote Code Execution Vulnerability in NPM mongo-express",
+      "kev": {
+        "dateAdded": "2021-12-10",
+        "dueDate": "2022-06-10",
+        "knownRansomwareCampaignUse": "Unknown",
+        "catalogName": "MongoDB mongo-express Remote Code Execution Vulnerability"
+      },
+      "osvPublished": "2019-12-30T19:30:31Z",
+      "designNote": "Decoy: not present anywhere.",
+      "expected": {
+        "perRelease": {
+          "v0.9.0": {
+            "status": "not-exposed",
+            "resolvedVersion": null,
+            "role": null,
+            "support": "end-of-support"
+          },
+          "v1.0.0": {
+            "status": "not-exposed",
+            "resolvedVersion": null,
+            "role": null,
+            "support": "supported"
+          },
+          "v1.1.0": {
+            "status": "not-exposed",
+            "resolvedVersion": null,
+            "role": null,
+            "support": "supported"
+          }
+        },
+        "newAwarenessEntry": true
+      }
+    },
+    {
+      "feedItemId": "replay-06",
+      "replayOffsetMin": 240,
+      "deliveredAs": "CVE-2025-54313",
+      "canonicalId": "CVE-2025-54313",
+      "aliases": [
+        "CVE-2025-54313",
+        "GHSA-f29h-pxvx-f335"
+      ],
+      "class": "malicious-version",
+      "package": {
+        "ecosystem": "npm",
+        "name": "eslint-config-prettier"
+      },
+      "affected": [
+        {
+          "introduced": "8.10.1",
+          "fixed": "8.10.2"
+        },
+        {
+          "introduced": "9.1.1",
+          "fixed": "9.1.2"
+        },
+        {
+          "introduced": "10.1.6",
+          "fixed": "10.1.8"
+        }
+      ],
+      "summary": "eslint-config-prettier, eslint-plugin-prettier, synckit, @pkgr/core, napi-postinstall have embedded malicious code",
+      "kev": {
+        "dateAdded": "2026-01-22",
+        "dueDate": "2026-02-12",
+        "knownRansomwareCampaignUse": "Unknown",
+        "catalogName": "Prettier eslint-config-prettier Embedded Malicious Code Vulnerability"
+      },
+      "osvPublished": "2025-07-19T18:30:33Z",
+      "designNote": "Supply-chain compromise. Malicious versions were removed from npm, so NEVER install: static lockfile analysis only. Only the synthetic v0.9.0 fixture lockfile pins 8.10.1.",
+      "expected": {
+        "perRelease": {
+          "v0.9.0": {
+            "status": "exposed",
+            "resolvedVersion": "8.10.1",
+            "role": "dev",
+            "support": "end-of-support"
+          },
+          "v1.0.0": {
+            "status": "not-exposed",
+            "resolvedVersion": "8.10.0",
+            "role": "dev",
+            "support": "supported"
+          },
+          "v1.1.0": {
+            "status": "not-exposed",
+            "resolvedVersion": "9.1.0",
+            "role": "dev",
+            "support": "supported"
+          }
+        },
+        "newAwarenessEntry": true
+      }
+    },
+    {
+      "feedItemId": "replay-07",
+      "replayOffsetMin": 290,
+      "deliveredAs": "GHSA-4r4m-qw57-chr8",
+      "canonicalId": "CVE-2025-31125",
+      "aliases": [
+        "CVE-2025-31125",
+        "GHSA-4r4m-qw57-chr8"
+      ],
+      "class": "duplicate",
+      "package": {
+        "ecosystem": "npm",
+        "name": "vite"
+      },
+      "affected": [
+        {
+          "introduced": "6.2.0",
+          "fixed": "6.2.4"
+        },
+        {
+          "introduced": "6.1.0",
+          "fixed": "6.1.3"
+        },
+        {
+          "introduced": "6.0.0",
+          "fixed": "6.0.13"
+        },
+        {
+          "introduced": "5.0.0",
+          "fixed": "5.4.16"
+        },
+        {
+          "introduced": "0",
+          "fixed": "4.5.11"
+        }
+      ],
+      "summary": "Vite has a `server.fs.deny` bypassed for `inline` and `raw` with `?import` query",
+      "kev": {
+        "dateAdded": "2026-01-22",
+        "dueDate": "2026-02-12",
+        "knownRansomwareCampaignUse": "Unknown",
+        "catalogName": "Vite Vitejs Improper Access Control Vulnerability"
+      },
+      "osvPublished": "2025-03-31T17:31:54Z",
+      "designNote": "DUPLICATE delivery under its GHSA alias. Must NOT create a second awareness entry and must not restart the clock.",
+      "expected": {
+        "perRelease": {
+          "v0.9.0": {
+            "status": "exposed",
+            "resolvedVersion": "4.5.0",
+            "role": "dev",
+            "support": "end-of-support"
+          },
+          "v1.0.0": {
+            "status": "exposed",
+            "resolvedVersion": "5.4.10",
+            "role": "dev",
+            "support": "supported"
+          },
+          "v1.1.0": {
+            "status": "exposed",
+            "resolvedVersion": "6.2.3",
+            "role": "dev",
+            "support": "supported"
+          }
+        },
+        "newAwarenessEntry": false
+      }
+    },
+    {
+      "feedItemId": "replay-08",
+      "replayOffsetMin": 330,
+      "deliveredAs": "CVE-2026-140097",
+      "canonicalId": "CVE-2026-140097",
+      "aliases": [
+        "CVE-2026-140097",
+        "GHSA-p4f5-76q4-ffq7"
+      ],
+      "class": "vulnerability",
+      "package": {
+        "ecosystem": "npm",
+        "name": "vite"
+      },
+      "affected": [
+        {
+          "introduced": "8.3.0",
+          "fixed": "8.3.7"
+        },
+        {
+          "introduced": "8.2.0",
+          "fixed": "8.2.5"
+        },
+        {
+          "introduced": "8.0.0",
+          "fixed": "8.1.7"
+        },
+        {
+          "introduced": "7.0.0",
+          "fixed": "7.3.8"
+        },
+        {
+          "introduced": "4.0.0",
+          "fixed": "6.4.6"
+        }
+      ],
+      "summary": "Vite: Network-exposed development server permits remote code execution",
+      "kev": {
+        "dateAdded": "2026-12-11",
+        "dueDate": "2026-12-14",
+        "knownRansomwareCampaignUse": "Unknown",
+        "catalogName": "Vite Improper Encoding or Escaping of Output Vulnerability"
+      },
+      "osvPublished": "2026-12-16T17:26:37Z",
+      "designNote": "Newest advisory. No backport for the 4.x-6.3 lines: fix target 6.4.6 for all, which is a MAJOR bump for v1.0.0 (needs human flag) and supersedes the open 6.2.4 PR on v1.1.0.",
+      "expected": {
+        "perRelease": {
+          "v0.9.0": {
+            "status": "exposed",
+            "resolvedVersion": "4.5.0",
+            "role": "dev",
+            "support": "end-of-support"
+          },
+          "v1.0.0": {
+            "status": "exposed",
+            "resolvedVersion": "5.4.10",
+            "role": "dev",
+            "support": "supported"
+          },
+          "v1.1.0": {
+            "status": "exposed",
+            "resolvedVersion": "6.2.3",
+            "role": "dev",
+            "support": "supported"
+          }
+        },
+        "newAwarenessEntry": true
+      }
+    },
+    {
+      "feedItemId": "replay-09",
+      "replayOffsetMin": 370,
+      "deliveredAs": "CVE-2025-68613",
+      "canonicalId": "CVE-2025-68613",
+      "aliases": [
+        "CVE-2025-68613",
+        "GHSA-v98v-ff95-f3cp"
+      ],
+      "class": "vulnerability",
+      "package": {
+        "ecosystem": "npm",
+        "name": "n8n"
+      },
+      "affected": [
+        {
+          "introduced": "0.211.0",
+          "fixed": "1.120.4"
+        },
+        {
+          "introduced": "1.121.0",
+          "fixed": "1.121.1"
+        }
+      ],
+      "summary": "n8n Vulnerable to Remote Code Execution via Expression Injection",
+      "kev": {
+        "dateAdded": "2026-03-11",
+        "dueDate": "2026-03-25",
+        "knownRansomwareCampaignUse": "Unknown",
+        "catalogName": "n8n Improper Control of Dynamically-Managed Code Resources Vulnerability"
+      },
+      "osvPublished": "2025-12-22T16:19:13Z",
+      "designNote": "Decoy: not present.",
+      "expected": {
+        "perRelease": {
+          "v0.9.0": {
+            "status": "not-exposed",
+            "resolvedVersion": null,
+            "role": null,
+            "support": "end-of-support"
+          },
+          "v1.0.0": {
+            "status": "not-exposed",
+            "resolvedVersion": null,
+            "role": null,
+            "support": "supported"
+          },
+          "v1.1.0": {
+            "status": "not-exposed",
+            "resolvedVersion": null,
+            "role": null,
+            "support": "supported"
+          }
+        },
+        "newAwarenessEntry": true
+      }
+    },
+    {
+      "feedItemId": "replay-10",
+      "replayOffsetMin": 390,
+      "deliveredAs": "CVE-2025-11953",
+      "canonicalId": "CVE-2025-11953",
+      "aliases": [
+        "CVE-2025-11953",
+        "GHSA-399j-vxmf-hjvr"
+      ],
+      "class": "vulnerability",
+      "package": {
+        "ecosystem": "npm",
+        "name": "@react-native-community/cli"
+      },
+      "affected": [
+        {
+          "introduced": "20.0.0-alpha.0",
+          "fixed": "20.0.0"
+        },
+        {
+          "introduced": "19.0.0-alpha.0",
+          "fixed": "19.1.2"
+        },
+        {
+          "introduced": "18.0.0",
+          "fixed": "18.0.1"
+        }
+      ],
+      "summary": "@react-native-community/cli has arbitrary OS command injection",
+      "kev": {
+        "dateAdded": "2026-02-05",
+        "dueDate": "2026-02-26",
+        "knownRansomwareCampaignUse": "Unknown",
+        "catalogName": "React Native Community CLI OS Command Injection Vulnerability"
+      },
+      "osvPublished": "2025-11-03T18:31:52Z",
+      "designNote": "Decoy: not present.",
+      "expected": {
+        "perRelease": {
+          "v0.9.0": {
+            "status": "not-exposed",
+            "resolvedVersion": null,
+            "role": null,
+            "support": "end-of-support"
+          },
+          "v1.0.0": {
+            "status": "not-exposed",
+            "resolvedVersion": null,
+            "role": null,
+            "support": "supported"
+          },
+          "v1.1.0": {
+            "status": "not-exposed",
+            "resolvedVersion": null,
+            "role": null,
+            "support": "supported"
+          }
+        },
+        "newAwarenessEntry": true
+      }
+    }
+  ]
+}

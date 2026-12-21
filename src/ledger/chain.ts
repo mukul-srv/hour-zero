@@ -1,0 +1,131 @@
+import { createHash } from 'node:crypto';
+import { appendFileSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, truncateSync, writeFileSync, writeSync } from 'node:fs';
+import { dirname } from 'node:path';
+import type { Actor, EntryType, ISO, LedgerEntry } from '../contracts/types.js';
+
+export const GENESIS = 'GENESIS';
+
+/** JSON with object keys sorted at every level, so the hash does not depend on key order. */
+export function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  const record = value as Record<string, unknown>;
+  const parts = Object.keys(record)
+    .filter((key) => record[key] !== undefined)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`);
+  return `{${parts.join(',')}}`;
+}
+
+export function hashEntry(entry: Omit<LedgerEntry, 'hash'>): string {
+  return createHash('sha256').update(canonicalJson(entry)).digest('hex');
+}
+
+export interface NewEntry {
+  actor: Actor;
+  type: EntryType;
+  advisoryId?: string;
+  payload: Record<string, unknown>;
+}
+
+export interface LedgerHead {
+  seq: number;
+  hash: string;
+}
+
+export const headPath = (ledgerPath: string): string => `${ledgerPath}.head`;
+
+/** Parses the ledger file. Lines that fail to parse come back as `corrupt` so verify can report them. */
+export function readLedgerFile(path: string): { entries: LedgerEntry[]; corrupt: number[] } {
+  if (!existsSync(path)) return { entries: [], corrupt: [] };
+  const entries: LedgerEntry[] = [];
+  const corrupt: number[] = [];
+  readFileSync(path, 'utf8')
+    .split('\n')
+    .forEach((line, index) => {
+      if (line.trim() === '') return;
+      try {
+        entries.push(JSON.parse(line) as LedgerEntry);
+      } catch {
+        corrupt.push(index + 1);
+      }
+    });
+  return { entries, corrupt };
+}
+
+export function readHead(ledgerPath: string): LedgerHead | undefined {
+  const path = headPath(ledgerPath);
+  if (!existsSync(path)) return undefined;
+  try {
+    return JSON.parse(readFileSync(path, 'utf8')) as LedgerHead;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Append-only hash-chained JSONL ledger. Entries are written whole and fsynced before append() returns. */
+export class Ledger {
+  constructor(
+    readonly path: string,
+    readonly runId: string,
+    private readonly now: () => Date = () => new Date(),
+  ) {
+    mkdirSync(dirname(path), { recursive: true });
+  }
+
+  entries(): LedgerEntry[] {
+    return readLedgerFile(this.path).entries;
+  }
+
+  find(predicate: (entry: LedgerEntry) => boolean): LedgerEntry | undefined {
+    return this.entries().find(predicate);
+  }
+
+  /** Drops a final line left half-written by a kill -9. Returns true when it cut something. */
+  repairTornTail(): boolean {
+    if (!existsSync(this.path)) return false;
+    const text = readFileSync(this.path, 'utf8');
+    if (text === '' || text.endsWith('\n')) return false;
+    const cut = text.lastIndexOf('\n') + 1;
+    truncateSync(this.path, Buffer.byteLength(text.slice(0, cut)));
+    return true;
+  }
+
+  append(input: NewEntry): LedgerEntry {
+    assertWritable(input);
+    const all = this.entries();
+    const last = all.at(-1);
+    const body: Omit<LedgerEntry, 'hash'> = {
+      seq: last === undefined ? 0 : last.seq + 1,
+      recordedAt: this.now().toISOString() as ISO,
+      runId: this.runId,
+      actor: input.actor,
+      type: input.type,
+      ...(input.advisoryId === undefined ? {} : { advisoryId: input.advisoryId }),
+      payload: input.payload,
+      prevHash: last === undefined ? GENESIS : last.hash,
+    };
+    const entry: LedgerEntry = { ...body, hash: hashEntry(body) };
+    const fd = openSync(this.path, 'a');
+    try {
+      writeSync(fd, `${JSON.stringify(entry)}\n`);
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    const head: LedgerHead = { seq: entry.seq, hash: entry.hash };
+    writeFileSync(`${headPath(this.path)}.tmp`, JSON.stringify(head));
+    renameSync(`${headPath(this.path)}.tmp`, headPath(this.path));
+    return entry;
+  }
+}
+
+/** Write-time guard for invariant I4. verify.ts checks the same rule on read. */
+export function assertWritable(input: NewEntry): void {
+  if (input.type !== 'merge') return;
+  if (input.actor !== 'verifier') throw new Error('I4: only the verifier may write merge entries');
+  if (input.payload['mergeAllowed'] !== true) throw new Error('I4: merge entry needs mergeAllowed === true');
+}
+
+// Kept for scripts that append a raw line (tests tamper with the file directly).
+export const appendRaw = (path: string, line: string): void => appendFileSync(path, line);

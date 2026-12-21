@@ -1,0 +1,17 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "ledger-entry.schema.json",
+  "type": "object",
+  "required": ["seq", "recordedAt", "runId", "actor", "type", "payload", "prevHash", "hash"],
+  "properties": {
+    "seq": { "type": "integer", "minimum": 0 },
+    "recordedAt": { "type": "string", "format": "date-time" },
+    "runId": { "type": "string" },
+    "actor": { "enum": ["watcher", "archaeologist", "fixer", "verifier", "scribe", "orchestrator"] },
+    "type": { "enum": ["awareness", "exposure", "fix", "gate", "merge", "report", "heartbeat", "resume", "chain-verify", "note"] },
+    "advisoryId": { "type": "string" },
+    "payload": { "type": "object" },
+    "prevHash": { "type": "string" },
+    "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  }
+}

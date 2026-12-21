@@ -1,0 +1,33 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "exposure-report.schema.json",
+  "type": "object",
+  "required": ["advisoryId", "tag", "status", "evidence", "support"],
+  "properties": {
+    "advisoryId": { "type": "string" },
+    "tag": { "type": "string" },
+    "status": { "enum": ["exposed", "not-exposed", "unknown"] },
+    "role": { "enum": ["prod", "dev"] },
+    "resolvedVersion": { "type": "string" },
+    "evidence": {
+      "type": "object",
+      "required": ["lockfilePath", "commit"],
+      "properties": {
+        "lockfilePath": { "type": "string" },
+        "commit": { "type": "string" },
+        "entryPath": { "type": "string" },
+        "note": { "type": "string" }
+      }
+    },
+    "support": { "enum": ["supported", "end-of-support"] },
+    "fixHint": {
+      "type": "object",
+      "required": ["targetVersion", "requiresMajor"],
+      "properties": {
+        "targetVersion": { "type": "string" },
+        "requiresMajor": { "type": "boolean" },
+        "noBackport": { "type": "boolean" }
+      }
+    }
+  }
+}

@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { resolveBin } from '../sample/bin.js';
 
 export interface TirionRequest {
   advisoryId: string;
@@ -61,13 +62,13 @@ export const fullPrompt = (prompt: string): string => `${prompt}\n\n${SAFETY_RUL
 const MOCK_DIFF_STAT = ' package-lock.json | 4 ++--\n package.json      | 2 +-\n 2 files changed, 3 insertions(+), 3 deletions(-)';
 
 export function gitDiffStat(cwd: string): string {
-  const r = spawnSync('git', ['-C', cwd, 'diff', '--stat', 'HEAD'], { encoding: 'utf8', timeout: 30_000 });
+  const r = spawnSync(resolveBin('git'), ['-C', cwd, 'diff', '--stat', 'HEAD'], { encoding: 'utf8', timeout: 30_000 });
   return r.status === 0 ? r.stdout.trimEnd() : '';
 }
 
 /** Changed paths (tracked and untracked) relative to HEAD. */
 export function changedFiles(cwd: string): string[] {
-  const r = spawnSync('git', ['-C', cwd, 'status', '--porcelain', '--untracked-files=all'], { encoding: 'utf8', timeout: 30_000 });
+  const r = spawnSync(resolveBin('git'), ['-C', cwd, 'status', '--porcelain', '--untracked-files=all'], { encoding: 'utf8', timeout: 30_000 });
   if (r.status !== 0) return [];
   return r.stdout.split('\n').filter((l) => l.trim() !== '').map((l) => l.slice(3).trim());
 }
@@ -119,7 +120,7 @@ export function runTirion(request: TirionRequest, opts: TirionOptions = {}): Tir
   const bin = opts.bin ?? env['HZ_TIRION_BIN'] ?? 'tirion';
   const prefixArgs = opts.prefixArgs ?? (env['HZ_TIRION_ENTRY'] === undefined ? [] : [env['HZ_TIRION_ENTRY']]);
   const timeoutMs = opts.timeoutMs ?? Number(env['HZ_TIRION_TIMEOUT_MS'] ?? 15 * 60_000);
-  const r = spawnSync(bin, [...prefixArgs, '--prompt', fullPrompt(request.prompt)], {
+  const r = spawnSync(resolveBin(bin, env), [...prefixArgs, '--prompt', fullPrompt(request.prompt)], {
     cwd: request.cwd,
     encoding: 'utf8',
     timeout: timeoutMs,

@@ -77,14 +77,14 @@ function runIdOn(repo: string, branch: string): string | undefined {
 }
 
 /** Push and open (or find) a draft PR against the release branch. Only with HZ_PUBLISH=1. */
-function publish(tree: string, branch: string, base: string, title: string, body: string): string | undefined {
+function publish(tree: string, branch: string, base: string, title: string, body: string, env: NodeJS.ProcessEnv): string | undefined {
   git(tree, ['push', '-q', '-u', 'origin', branch]);
-  const found = cmd('gh', ['pr', 'list', '--head', branch, '--state', 'open', '--json', 'url', '--jq', '.[0].url'], tree);
+  const found = cmd('gh', ['pr', 'list', '--head', branch, '--state', 'open', '--json', 'url', '--jq', '.[0].url'], tree, 60_000, env);
   if (found.ok && found.stdout !== '') {
-    cmd('gh', ['pr', 'edit', branch, '--title', title, '--body', body], tree);
+    cmd('gh', ['pr', 'edit', branch, '--title', title, '--body', body], tree, 60_000, env);
     return found.stdout;
   }
-  const created = cmd('gh', ['pr', 'create', '--draft', '--base', base, '--head', branch, '--title', title, '--body', body], tree);
+  const created = cmd('gh', ['pr', 'create', '--draft', '--base', base, '--head', branch, '--title', title, '--body', body], tree, 120_000, env);
   if (!created.ok) throw new Error(`gh pr create failed: ${created.stderr}`);
   return created.stdout.split('\n').at(-1);
 }
@@ -126,7 +126,7 @@ export function proposeFix(exposure: ExposureReport, pkgName: string, openFixes:
   ].filter((l) => l !== '').join('\n\n');
   const maybePublish = (): { prUrl?: string } => {
     if (env['HZ_PUBLISH'] !== '1') return {};
-    const url = publish(tree, branch, releaseBranch, title, body);
+    const url = publish(tree, branch, releaseBranch, title, body, env);
     return url === undefined ? {} : { prUrl: url };
   };
 

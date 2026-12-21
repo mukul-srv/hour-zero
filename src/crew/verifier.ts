@@ -46,12 +46,15 @@ export async function verifyFix(fix: FixResult, now: Date = new Date(), opts: Ve
   const prRef = fix.prUrl ?? fix.branch;
   const repo = opts.sampleDir ?? env['HZ_SAMPLE_DIR'];
   let testsPassed: boolean;
+  let headSha: string | undefined;
   if (prRef.startsWith('mock://') || repo === undefined || repo === '') {
     testsPassed = prRef.startsWith('mock://'); // mock pipeline only; a real PR without a checkout never passes
   } else {
+    headSha = cmd('git', ['rev-parse', '--verify', '--quiet', `refs/heads/${fix.branch}`], repo).stdout || undefined;
     testsPassed = runTests(repo, fix.branch, opts.workDir ?? env['HZ_WORK_DIR'] ?? join(ROOT, 'work', 'sample-worktrees'), env).passed;
   }
-  const sonarGate = await readQualityGate(prRef, opts);
+  // The gate must be for the commit that was tested; a stale analysis of an older head reads NONE.
+  const sonarGate = await readQualityGate(prRef, { ...opts, ...(headSha === undefined ? {} : { headSha }) });
   return { prRef, testsPassed, sonarGate, mergeAllowed: mergeAllowed(testsPassed, sonarGate, fix.needsHuman), checkedAt: now.toISOString() };
 }
 

@@ -7,6 +7,7 @@ import type { FixResult, GateResult } from '../src/contracts/types.js';
 import { analyseAll } from '../src/crew/archaeologist.js';
 import { proposeFix } from '../src/crew/fixer.js';
 import { mergeAllowed, mergeFix, verifyFix } from '../src/crew/verifier.js';
+import { git } from '../src/sample/git.js';
 import { gitSource } from '../src/sample/source.js';
 import { prNumber, readQualityGate } from '../src/sonar/gate.js';
 import { loadSeed, toAdvisory } from '../src/seed.js';
@@ -15,10 +16,14 @@ import { buildSampleRepo, tmp } from './helpers.js';
 const seed = loadSeed();
 
 /** Fake SonarQube Cloud: answers project_status with the given status and records requests. */
-async function fakeSonar(status: string | number): Promise<{ url: string; seen: string[]; close: () => void }> {
+async function fakeSonar(status: string | number, analysed: { sha?: string } = {}): Promise<{ url: string; seen: string[]; close: () => void }> {
   const seen: string[] = [];
   const server = createServer((req, res) => {
     seen.push(`${req.url} ${req.headers.authorization}`);
+    if (req.url?.startsWith('/api/project_pull_requests/list') === true) {
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ pullRequests: [{ key: '12', commit: { sha: analysed.sha } }] }));
+      return;
+    }
     if (typeof status === 'number') {
       res.writeHead(status).end();
       return;
@@ -89,7 +94,7 @@ describe('verifier', () => {
     const workDir = join(tmp(), 'work');
     const exposure = analyseAll(toAdvisory(seed.items.find((i) => i.deliveredAs === 'CVE-2021-21315')!), ['v1.0.0'], { source: gitSource(repo) })[0]!;
     const fix = proposeFix(exposure, 'systeminformation', [], { env: {}, sampleDir: repo, workDir })!;
-    const s = await fakeSonar('OK');
+    const s = await fakeSonar('OK', { sha: git(repo, ['rev-parse', fix.branch]) });
     try {
       const env = { ...process.env, ...sonarEnv(s.url) };
       const local = await verifyFix(fix, new Date(), { env, sampleDir: repo, workDir });
@@ -98,6 +103,20 @@ describe('verifier', () => {
       expect(published).toMatchObject({ testsPassed: true, sonarGate: 'OK', mergeAllowed: true });
       const human = await verifyFix({ ...fix, prUrl: PR, needsHuman: true }, new Date(), { env, sampleDir: repo, workDir });
       expect(human.mergeAllowed).toBe(false);
+    } finally {
+      s.close();
+    }
+  }, 60_000);
+
+  it('a gate from an analysis of an older commit is stale and blocks the merge', async () => {
+    const repo = buildSampleRepo();
+    const workDir = join(tmp(), 'work');
+    const exposure = analyseAll(toAdvisory(seed.items.find((i) => i.deliveredAs === 'CVE-2021-21315')!), ['v1.0.0'], { source: gitSource(repo) })[0]!;
+    const fix = proposeFix(exposure, 'systeminformation', [], { env: {}, sampleDir: repo, workDir })!;
+    const s = await fakeSonar('OK', { sha: git(repo, ['rev-parse', 'release/1.0']) });
+    try {
+      const gate = await verifyFix({ ...fix, prUrl: PR }, new Date(), { env: { ...process.env, ...sonarEnv(s.url) }, sampleDir: repo, workDir });
+      expect(gate).toMatchObject({ testsPassed: true, sonarGate: 'NONE', mergeAllowed: false });
     } finally {
       s.close();
     }

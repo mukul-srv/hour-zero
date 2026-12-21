@@ -6,6 +6,8 @@ export interface GateOptions {
   env?: NodeJS.ProcessEnv;
   fetchImpl?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
+  /** Head commit of the PR branch. When set, a gate from an analysis of another commit reads NONE (stale). */
+  headSha?: string;
 }
 
 /** PR number from a GitHub PR URL, e.g. https://github.com/o/r/pull/12 -> "12". */
@@ -13,20 +15,35 @@ export const prNumber = (prRef: string): string | undefined => /\/pull\/(\d+)(?:
 
 const realSleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-async function readOnce(url: string, token: string, fetchImpl: typeof fetch): Promise<SonarGate> {
+async function getJson(url: string, token: string, fetchImpl: typeof fetch): Promise<unknown> {
   try {
     const res = await fetchImpl(url, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30_000) });
-    if (!res.ok) return 'NONE';
-    const status = ((await res.json()) as { projectStatus?: { status?: string } }).projectStatus?.status;
-    return status === 'OK' ? 'OK' : status === 'ERROR' ? 'ERROR' : 'NONE';
+    return res.ok ? await res.json() : undefined;
   } catch {
-    return 'NONE';
+    return undefined;
   }
+}
+
+/** Commit of the latest SonarQube analysis of the PR (api/project_pull_requests/list). */
+async function analysedSha(host: string, projectKey: string, pr: string, token: string, fetchImpl: typeof fetch): Promise<string | undefined> {
+  const body = (await getJson(`${host}/api/project_pull_requests/list?${new URLSearchParams({ project: projectKey })}`, token, fetchImpl)) as
+    | { pullRequests?: Array<{ key?: string; commit?: { sha?: string } }> }
+    | undefined;
+  return body?.pullRequests?.find((p) => p.key === pr)?.commit?.sha;
+}
+
+async function readOnce(host: string, projectKey: string, pr: string, token: string, opts: GateOptions): Promise<SonarGate> {
+  const fetchImpl = opts.fetchImpl ?? fetch;
+  if (opts.headSha !== undefined && (await analysedSha(host, projectKey, pr, token, fetchImpl)) !== opts.headSha) return 'NONE';
+  const url = `${host}/api/qualitygates/project_status?${new URLSearchParams({ projectKey, pullRequest: pr })}`;
+  const status = ((await getJson(url, token, fetchImpl)) as { projectStatus?: { status?: string } } | undefined)?.projectStatus?.status;
+  return status === 'OK' ? 'OK' : status === 'ERROR' ? 'ERROR' : 'NONE';
 }
 
 /**
  * mock:// refs are the mock pipeline and read OK. Without SONAR_TOKEN, SONAR_SAMPLE_PROJECT_KEY or a PR number: NONE
- * (never OK, so nothing merges). Polls up to HZ_SONAR_WAIT_MS while the analysis is not there yet.
+ * (never OK, so nothing merges). With `headSha`, an analysis of an older commit also reads NONE.
+ * Polls up to HZ_SONAR_WAIT_MS while the analysis of the right commit is not there yet.
  */
 export async function readQualityGate(prRef: string, opts: GateOptions = {}): Promise<SonarGate> {
   if (prRef.startsWith('mock://')) return 'OK';
@@ -36,13 +53,12 @@ export async function readQualityGate(prRef: string, opts: GateOptions = {}): Pr
   const pr = prNumber(prRef);
   if (token === undefined || token === '' || projectKey === undefined || projectKey === '' || pr === undefined) return 'NONE';
   const host = (env['SONAR_HOST_URL'] ?? 'https://sonarcloud.io').replace(/\/$/, '');
-  const url = `${host}/api/qualitygates/project_status?${new URLSearchParams({ projectKey, pullRequest: pr })}`;
   const waitMs = Number(env['HZ_SONAR_WAIT_MS'] ?? 0);
   const pollMs = Number(env['HZ_SONAR_POLL_MS'] ?? 30_000);
   const deadline = Date.now() + waitMs;
   const sleep = opts.sleep ?? realSleep;
   for (;;) {
-    const gate = await readOnce(url, token, opts.fetchImpl ?? fetch);
+    const gate = await readOnce(host, projectKey, pr, token, opts);
     if (gate !== 'NONE' || Date.now() + pollMs > deadline) return gate;
     await sleep(pollMs);
   }

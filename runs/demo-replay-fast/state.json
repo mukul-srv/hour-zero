@@ -1,0 +1,40 @@
+{
+  "runId": "demo-replay-fast",
+  "t0": "2026-12-21T12:54:34.663Z",
+  "delivered": [
+    "replay-01",
+    "replay-02",
+    "replay-03",
+    "replay-04",
+    "replay-05",
+    "replay-06",
+    "replay-07",
+    "replay-08",
+    "replay-09",
+    "replay-10"
+  ],
+  "aliasIndex": {
+    "CVE-2020-11023": "CVE-2020-11023",
+    "GHSA-jpcq-cgw6-v4j6": "CVE-2020-11023",
+    "CVE-2025-29927": "CVE-2025-29927",
+    "GHSA-f82v-jwr5-mffw": "CVE-2025-29927",
+    "CVE-2021-21315": "CVE-2021-21315",
+    "GHSA-2m8v-572m-ff2v": "CVE-2021-21315",
+    "CVE-2025-31125": "CVE-2025-31125",
+    "GHSA-4r4m-qw57-chr8": "CVE-2025-31125",
+    "CVE-2019-10758": "CVE-2019-10758",
+    "GHSA-h47j-hc6x-h3qq": "CVE-2019-10758",
+    "CVE-2025-54313": "CVE-2025-54313",
+    "GHSA-f29h-pxvx-f335": "CVE-2025-54313",
+    "CVE-2026-140097": "CVE-2026-140097",
+    "GHSA-p4f5-76q4-ffq7": "CVE-2026-140097",
+    "CVE-2025-68613": "CVE-2025-68613",
+    "GHSA-v98v-ff95-f3cp": "CVE-2025-68613",
+    "CVE-2025-11953": "CVE-2025-11953",
+    "GHSA-399j-vxmf-hjvr": "CVE-2025-11953"
+  },
+  "completed": [
+    "item:replay-10"
+  ],
+  "resumes": 0
+}

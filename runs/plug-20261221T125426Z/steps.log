@@ -1,0 +1,64 @@
+2026-12-21T12:54:26.753Z start run plug-20261221T125426Z t0=2026-12-21T12:54:26.751Z
+2026-12-21T12:54:26.761Z watcher new CVE-2020-11023 (CVE-2020-11023)
+2026-12-21T12:54:28.269Z archaeologist exposure exposure:CVE-2020-11023:v0.9.0
+2026-12-21T12:54:29.782Z archaeologist exposure exposure:CVE-2020-11023:v1.0.0
+2026-12-21T12:54:31.504Z archaeologist exposure exposure:CVE-2020-11023:v1.1.0
+2026-12-21T12:54:33.018Z fixer fix fix:CVE-2020-11023:v0.9.0
+2026-12-21T12:54:33.306Z resume #1: 0 items already delivered
+2026-12-21T12:54:33.311Z verifier gate gate:CVE-2020-11023:v0.9.0
+2026-12-21T12:54:33.317Z watcher new CVE-2025-29927 (CVE-2025-29927)
+2026-12-21T12:54:33.328Z archaeologist exposure exposure:CVE-2025-29927:v0.9.0
+2026-12-21T12:54:33.343Z archaeologist exposure exposure:CVE-2025-29927:v1.0.0
+2026-12-21T12:54:33.359Z archaeologist exposure exposure:CVE-2025-29927:v1.1.0
+2026-12-21T12:54:33.379Z watcher new CVE-2021-21315 (CVE-2021-21315)
+2026-12-21T12:54:33.391Z archaeologist exposure exposure:CVE-2021-21315:v0.9.0
+2026-12-21T12:54:33.406Z archaeologist exposure exposure:CVE-2021-21315:v1.0.0
+2026-12-21T12:54:33.423Z archaeologist exposure exposure:CVE-2021-21315:v1.1.0
+2026-12-21T12:54:33.438Z fixer fix fix:CVE-2021-21315:v0.9.0
+2026-12-21T12:54:33.453Z verifier gate gate:CVE-2021-21315:v0.9.0
+2026-12-21T12:54:33.457Z fixer fix fix:CVE-2021-21315:v1.0.0
+2026-12-21T12:54:33.469Z verifier gate gate:CVE-2021-21315:v1.0.0
+2026-12-21T12:54:33.483Z verifier merge merge:CVE-2021-21315:v1.0.0
+2026-12-21T12:54:33.502Z watcher new CVE-2025-31125 (CVE-2025-31125)
+2026-12-21T12:54:33.515Z archaeologist exposure exposure:CVE-2025-31125:v0.9.0
+2026-12-21T12:54:33.529Z archaeologist exposure exposure:CVE-2025-31125:v1.0.0
+2026-12-21T12:54:33.546Z archaeologist exposure exposure:CVE-2025-31125:v1.1.0
+2026-12-21T12:54:33.563Z fixer fix fix:CVE-2025-31125:v0.9.0
+2026-12-21T12:54:33.577Z verifier gate gate:CVE-2025-31125:v0.9.0
+2026-12-21T12:54:33.594Z fixer fix fix:CVE-2025-31125:v1.0.0
+2026-12-21T12:54:33.609Z verifier gate gate:CVE-2025-31125:v1.0.0
+2026-12-21T12:54:33.624Z verifier merge merge:CVE-2025-31125:v1.0.0
+2026-12-21T12:54:33.639Z fixer fix fix:CVE-2025-31125:v1.1.0
+2026-12-21T12:54:33.655Z verifier gate gate:CVE-2025-31125:v1.1.0
+2026-12-21T12:54:33.670Z verifier merge merge:CVE-2025-31125:v1.1.0
+2026-12-21T12:54:33.688Z watcher new CVE-2019-10758 (CVE-2019-10758)
+2026-12-21T12:54:33.701Z archaeologist exposure exposure:CVE-2019-10758:v0.9.0
+2026-12-21T12:54:33.716Z archaeologist exposure exposure:CVE-2019-10758:v1.0.0
+2026-12-21T12:54:33.731Z archaeologist exposure exposure:CVE-2019-10758:v1.1.0
+2026-12-21T12:54:33.750Z watcher new CVE-2025-54313 (CVE-2025-54313)
+2026-12-21T12:54:33.763Z archaeologist exposure exposure:CVE-2025-54313:v0.9.0
+2026-12-21T12:54:33.778Z archaeologist exposure exposure:CVE-2025-54313:v1.0.0
+2026-12-21T12:54:33.794Z archaeologist exposure exposure:CVE-2025-54313:v1.1.0
+2026-12-21T12:54:33.809Z fixer fix fix:CVE-2025-54313:v0.9.0
+2026-12-21T12:54:33.824Z verifier gate gate:CVE-2025-54313:v0.9.0
+2026-12-21T12:54:33.841Z watcher duplicate CVE-2025-31125 (GHSA-4r4m-qw57-chr8)
+2026-12-21T12:54:33.857Z watcher new CVE-2026-140097 (CVE-2026-140097)
+2026-12-21T12:54:33.870Z archaeologist exposure exposure:CVE-2026-140097:v0.9.0
+2026-12-21T12:54:33.886Z archaeologist exposure exposure:CVE-2026-140097:v1.0.0
+2026-12-21T12:54:33.902Z archaeologist exposure exposure:CVE-2026-140097:v1.1.0
+2026-12-21T12:54:33.918Z fixer fix fix:CVE-2026-140097:v0.9.0
+2026-12-21T12:54:33.933Z verifier gate gate:CVE-2026-140097:v0.9.0
+2026-12-21T12:54:33.948Z fixer fix fix:CVE-2026-140097:v1.0.0
+2026-12-21T12:54:33.963Z verifier gate gate:CVE-2026-140097:v1.0.0
+2026-12-21T12:54:33.979Z fixer fix fix:CVE-2026-140097:v1.1.0
+2026-12-21T12:54:33.995Z verifier gate gate:CVE-2026-140097:v1.1.0
+2026-12-21T12:54:33.997Z verifier merge merge:CVE-2026-140097:v1.1.0
+2026-12-21T12:54:34.010Z watcher new CVE-2025-68613 (CVE-2025-68613)
+2026-12-21T12:54:34.025Z archaeologist exposure exposure:CVE-2025-68613:v0.9.0
+2026-12-21T12:54:34.041Z archaeologist exposure exposure:CVE-2025-68613:v1.0.0
+2026-12-21T12:54:34.058Z archaeologist exposure exposure:CVE-2025-68613:v1.1.0
+2026-12-21T12:54:34.074Z watcher new CVE-2025-11953 (CVE-2025-11953)
+2026-12-21T12:54:34.087Z archaeologist exposure exposure:CVE-2025-11953:v0.9.0
+2026-12-21T12:54:34.102Z archaeologist exposure exposure:CVE-2025-11953:v1.0.0
+2026-12-21T12:54:34.118Z archaeologist exposure exposure:CVE-2025-11953:v1.1.0
+2026-12-21T12:54:34.143Z scribe final tick: chain valid

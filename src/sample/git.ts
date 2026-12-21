@@ -1,5 +1,6 @@
 // Thin git/gh helpers for the Fixer and Verifier. Every call has a timeout; none of them installs anything.
 import { spawnSync } from 'node:child_process';
+import { resolveBin } from './bin.js';
 
 export interface CmdResult {
   ok: boolean;
@@ -8,7 +9,7 @@ export interface CmdResult {
 }
 
 export function cmd(bin: string, args: string[], cwd?: string, timeoutMs = 120_000, env?: NodeJS.ProcessEnv): CmdResult {
-  const r = spawnSync(bin, args, {
+  const r = spawnSync(resolveBin(bin, env ?? process.env), args, {
     cwd,
     encoding: 'utf8',
     timeout: timeoutMs,

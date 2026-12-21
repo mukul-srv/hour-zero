@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { analyseAll } from '../src/crew/archaeologist.js';
@@ -105,5 +105,33 @@ describe('fixer (real git, mock Tirion)', () => {
     const fix = proposeFix(v100, 'systeminformation', [], opts)!;
     expect(fix.needsHuman).toBe(false);
     expect(pin(fix.branch, 'systeminformation')).toBe('5.3.1');
+  });
+});
+
+describe('fixer publish (HZ_PUBLISH=1, fake gh, bare origin)', () => {
+  it.skipIf(process.platform === 'win32')('pushes the branch, opens a draft PR once, then reuses it', () => {
+    const { repo, opts, exposures } = setup();
+    const origin = join(tmp(), 'origin.git');
+    git(tmp(), ['init', '-q', '--bare', origin]);
+    git(repo, ['remote', 'add', 'origin', origin]);
+    git(repo, ['push', '-q', 'origin', 'release/1.0']);
+    const bin = join(tmp(), 'bin');
+    const log = join(bin, 'gh.log');
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(
+      join(bin, 'gh'),
+      `#!/bin/sh\necho "$@" >> "${log}"\ncase "$2" in\n  list) [ -f "${bin}/created" ] && echo https://github.com/o/s/pull/7 ;;\n  create) touch "${bin}/created"; echo https://github.com/o/s/pull/7 ;;\nesac\nexit 0\n`,
+    );
+    chmodSync(join(bin, 'gh'), 0o755);
+    const env = { ...process.env, PATH: `${bin}:${process.env['PATH'] ?? ''}`, HZ_PUBLISH: '1' };
+    const v100 = exposures('CVE-2021-21315')[1]!;
+    const first = proposeFix(v100, 'systeminformation', [], { ...opts, env })!;
+    expect(first.prUrl).toBe('https://github.com/o/s/pull/7');
+    expect(git(origin, ['rev-parse', first.branch])).toBe(git(repo, ['rev-parse', first.branch]));
+    const second = proposeFix(v100, 'systeminformation', [], { ...opts, env })!;
+    expect(second.prUrl).toBe(first.prUrl);
+    const calls = readFileSync(log, 'utf8');
+    expect(calls.match(/pr create --draft --base release\/1.0/g)).toHaveLength(1);
+    expect(calls).toMatch(/pr edit/);
   });
 });

@@ -7,9 +7,10 @@ export interface CmdResult {
   stderr: string;
 }
 
-export function cmd(bin: string, args: string[], cwd?: string, timeoutMs = 120_000, env?: NodeJS.ProcessEnv): CmdResult {
+export function cmd(bin: string, args: string[], cwd?: string, timeoutMs = 120_000, env?: NodeJS.ProcessEnv, shell = false): CmdResult {
   const r = spawnSync(bin, args, {
     cwd,
+    shell,
     encoding: 'utf8',
     timeout: timeoutMs,
     stdio: ['ignore', 'pipe', 'pipe'],

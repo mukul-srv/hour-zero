@@ -69,19 +69,20 @@ describe('typed mocks', () => {
     expect(proposeFix(decoy, 'next')).toBeUndefined();
   });
 
-  it('verifier allows merge only when tests pass, gate OK and no human needed', () => {
+  it('verifier allows merge only when tests pass, gate OK and no human needed', async () => {
     const base = { advisoryId: 'X', tag: 'v1', branch: 'b', tirionRunId: 't', diffStat: '', needsHuman: false };
-    const ok = verifyFix({ ...base, prUrl: 'mock://pull/b' });
+    const env = {};
+    const ok = await verifyFix({ ...base, prUrl: 'mock://pull/b' }, new Date(), { env });
     expect(gateSchema(ok), JSON.stringify(gateSchema.errors)).toBe(true);
     expect(ok.mergeAllowed).toBe(true);
-    expect(verifyFix({ ...base, prUrl: 'mock://pull/b', needsHuman: true }).mergeAllowed).toBe(false);
-    expect(verifyFix({ ...base, prUrl: 'https://example.invalid/pr/1' }).mergeAllowed).toBe(false);
+    expect((await verifyFix({ ...base, prUrl: 'mock://pull/b', needsHuman: true }, new Date(), { env })).mergeAllowed).toBe(false);
+    expect((await verifyFix({ ...base, prUrl: 'https://example.invalid/pr/1' }, new Date(), { env })).mergeAllowed).toBe(false);
   });
 
-  it('tirion and sonar mocks are deterministic', () => {
+  it('tirion and sonar mocks are deterministic', async () => {
     const req = { advisoryId: 'X', tag: 'v1', branch: 'hz/x', prompt: 'p' };
-    expect(runTirion(req)).toEqual(runTirion(req));
-    expect(readQualityGate('mock://x')).toBe('OK');
-    expect(readQualityGate('https://example.invalid')).toBe('NONE');
+    expect(runTirion(req, { env: {} })).toEqual(runTirion(req, { env: {} }));
+    expect(await readQualityGate('mock://x')).toBe('OK');
+    expect(await readQualityGate('https://example.invalid', { env: {} })).toBe('NONE');
   });
 });

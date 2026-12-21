@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from '../config.js';
+import { resolveBin } from './bin.js';
 
 export interface LockPackage {
   version?: string;
@@ -27,7 +28,7 @@ export interface LockfileSource {
 }
 
 const git = (dir: string, args: string[]): string | undefined => {
-  const r = spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'] });
+  const r = spawnSync(resolveBin('git'), ['-C', dir, ...args], { encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'] });
   return r.status === 0 ? r.stdout : undefined;
 };
 

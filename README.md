@@ -63,4 +63,4 @@ Static HTML and markdown: per advisory the awareness time, deadlines and hours l
 
 See `docs/hz-pack/01-Hour-Zero-Repo-Layout-and-Contracts.md`, `docs/CONTRACTS.md`, `docs/ARCHITECTURE.md`, `docs/DEMO.md`.
 
-SonarQube Cloud: `sonar-project.properties` and `.github/workflows/sonar.yml` hold placeholders for the organisation and project keys; the repository owner adds the scan credential as a repository secret.
+SonarQube Cloud: `sonar-project.properties` and `.github/workflows/sonar.yml` hold placeholders for the organisation and project keys; the repository owner adds the scan credential in the repository settings.

@@ -7,6 +7,8 @@ on:
 jobs:
   sonar:
     runs-on: ubuntu-latest
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,6 +19,6 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run typecheck && npm run lint && npm test
       # Needs a repository secret named SONAR_TOKEN, added by the repo owner.
-      - uses: SonarSource/sonarqube-scan-action@v5
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      # Skipped until the secret exists. Also replace the placeholders in sonar-project.properties.
+      - if: ${{ env.SONAR_TOKEN != '' }}
+        uses: SonarSource/sonarqube-scan-action@v5

@@ -1,3 +1,4 @@
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
@@ -131,5 +132,26 @@ describe('verifier', () => {
     expect(() => mergeFix({ ...fix, needsHuman: true }, gate)).toThrow(/refused/);
     expect(mergeFix(fix, gate, { env: {} })).toMatchObject({ merged: false, how: 'not-published' });
     expect(mergeFix({ ...fix, prUrl: 'mock://pull/b' }, { ...gate, prRef: 'mock://pull/b' })).toEqual({ merged: true, how: 'mock' });
+  });
+});
+
+describe('mergeFix on GitHub (fake gh)', () => {
+  it.skipIf(process.platform === 'win32')('readies and squash-merges once; an already merged PR is a success', () => {
+    const bin = join(tmp(), 'bin');
+    const log = join(bin, 'gh.log');
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(
+      join(bin, 'gh'),
+      `#!/bin/sh\necho "$@" >> "${log}"\nif [ "$2" = view ]; then [ -f "${bin}/merged" ] && echo MERGED || echo OPEN; fi\nif [ "$2" = merge ]; then touch "${bin}/merged"; fi\nexit 0\n`,
+    );
+    chmodSync(join(bin, 'gh'), 0o755);
+    const env = { ...process.env, PATH: `${bin}:${process.env['PATH'] ?? ''}`, HZ_PUBLISH: '1' };
+    const fix: FixResult = { advisoryId: 'X', tag: 'v1.0.0', branch: 'b', tirionRunId: 't', diffStat: '', needsHuman: false, prUrl: PR };
+    const gate: GateResult = { prRef: PR, testsPassed: true, sonarGate: 'OK', mergeAllowed: true, checkedAt: new Date().toISOString() };
+    expect(mergeFix(fix, gate, { env, cwd: tmp() })).toEqual({ merged: true, how: 'github' });
+    expect(mergeFix(fix, gate, { env, cwd: tmp() })).toEqual({ merged: true, how: 'already-merged' });
+    const calls = readFileSync(log, 'utf8');
+    expect(calls).toMatch(/pr ready/);
+    expect(calls.match(/pr merge .* --squash/g)).toHaveLength(1);
   });
 });

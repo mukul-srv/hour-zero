@@ -1,27 +1,143 @@
-// MOCK: teammate replaces this with a wrapper around `tirion --prompt`. Keep the signature.
+// Headless wrapper around Sonar's coding agent: `tirion --prompt "<text>"`.
+// No TTY (stdin closed), hard timeout, stdout/stderr captured, exit code returned.
+// Every child process runs with npm_config_ignore_scripts=true, and the prompt forbids installs without --ignore-scripts.
+// HZ_TIRION=real runs the binary (HZ_TIRION_BIN, default "tirion"; HZ_TIRION_ENTRY = optional script arg for node-style bins).
+// Anything else = deterministic mock.
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 export interface TirionRequest {
   advisoryId: string;
   tag: string;
   branch: string;
   prompt: string;
+  /** Working tree Tirion edits. Without it the mock returns a canned diff stat and touches nothing. */
+  cwd?: string;
+  /** The pin change the prompt asks for. The mock applies it so the pipeline runs without Tirion. */
+  edit?: { name: string; version: string };
 }
 
 export interface TirionRun {
   tirionRunId: string;
-  diffStat: string;
-  prUrl: string;
+  mode: 'real' | 'mock';
   exitCode: number;
+  timedOut: boolean;
+  stdout: string;
+  stderr: string;
+  /** `git diff --stat` of the working tree after the run ('' when nothing changed). */
+  diffStat: string;
 }
 
-/** Deterministic: the same request always returns the same run, so a replayed step is harmless. */
-export function runTirion(request: TirionRequest): TirionRun {
-  const id = createHash('sha256').update(JSON.stringify(request)).digest('hex').slice(0, 12);
+export interface TirionOptions {
+  env?: NodeJS.ProcessEnv;
+  timeoutMs?: number;
+  /** Binary to run. Default HZ_TIRION_BIN or "tirion". */
+  bin?: string;
+  /** Arguments before `--prompt`, e.g. bin=node, prefixArgs=[<path to tirion's JS entry>] on Windows where npm shims are .cmd files. */
+  prefixArgs?: string[];
+}
+
+export const SAFETY_RULES = [
+  'Rules you must follow:',
+  '- Change only the version pin of the named package in package.json and package-lock.json.',
+  '- Never run `npm install` or `npm ci`. If the lockfile must be regenerated, run only `npm install --package-lock-only --ignore-scripts`.',
+  '- Do not commit, push, open pull requests or merge. The caller does that.',
+  '- Do not ask questions. If the change is impossible, explain why and exit.',
+].join('\n');
+
+/** Rejects prompts that ask for an install without --ignore-scripts. */
+export function checkPrompt(prompt: string): void {
+  for (const line of prompt.split('\n')) {
+    if (/\bnpm\s+(ci|install|i)\b/.test(line) && !line.includes('--ignore-scripts') && !/never run/i.test(line)) {
+      throw new Error(`refusing Tirion prompt: install without --ignore-scripts: ${line.trim()}`);
+    }
+  }
+}
+
+export const fullPrompt = (prompt: string): string => `${prompt}\n\n${SAFETY_RULES}`;
+
+const MOCK_DIFF_STAT = ' package-lock.json | 4 ++--\n package.json      | 2 +-\n 2 files changed, 3 insertions(+), 3 deletions(-)';
+
+export function gitDiffStat(cwd: string): string {
+  const r = spawnSync('git', ['-C', cwd, 'diff', '--stat', 'HEAD'], { encoding: 'utf8', timeout: 30_000 });
+  return r.status === 0 ? r.stdout.trimEnd() : '';
+}
+
+/** Changed paths (tracked and untracked) relative to HEAD. */
+export function changedFiles(cwd: string): string[] {
+  const r = spawnSync('git', ['-C', cwd, 'status', '--porcelain', '--untracked-files=all'], { encoding: 'utf8', timeout: 30_000 });
+  if (r.status !== 0) return [];
+  return r.stdout.split('\n').filter((l) => l.trim() !== '').map((l) => l.slice(3).trim());
+}
+
+/** What the mock "agent" does: set the pin in package.json and the lockfile root and node_modules entries. */
+export function applyPin(cwd: string, name: string, version: string): void {
+  const pkgPath = join(cwd, 'package.json');
+  const lockPath = join(cwd, 'package-lock.json');
+  const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as Record<string, Record<string, string> | undefined>;
+  for (const field of ['dependencies', 'devDependencies'] as const) {
+    if (pkg[field]?.[name] !== undefined) pkg[field][name] = version;
+  }
+  writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
+  if (!existsSync(lockPath)) return;
+  const lock = JSON.parse(readFileSync(lockPath, 'utf8')) as { packages: Record<string, Record<string, unknown>> };
+  const root = lock.packages[''] as Record<string, Record<string, string> | undefined> | undefined;
+  for (const field of ['dependencies', 'devDependencies'] as const) {
+    if (root?.[field]?.[name] !== undefined) root[field][name] = version;
+  }
+  const entry = lock.packages[`node_modules/${name}`];
+  if (entry !== undefined) {
+    entry['version'] = version;
+    entry['resolved'] = `https://registry.npmjs.org/${name}/-/${name.split('/').pop()}-${version}.tgz`;
+    delete entry['integrity'];
+  }
+  writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
+}
+
+const requestId = (request: TirionRequest): string =>
+  createHash('sha256').update(JSON.stringify({ ...request, cwd: undefined })).digest('hex').slice(0, 12);
+
+/** Deterministic for the same request in mock mode, so a replayed step is harmless. */
+export function runTirion(request: TirionRequest, opts: TirionOptions = {}): TirionRun {
+  const env = opts.env ?? process.env;
+  checkPrompt(request.prompt);
+  if (env['HZ_TIRION'] !== 'real') {
+    if (request.cwd !== undefined && request.edit !== undefined) applyPin(request.cwd, request.edit.name, request.edit.version);
+    return {
+      tirionRunId: `mock-${requestId(request)}`,
+      mode: 'mock',
+      exitCode: 0,
+      timedOut: false,
+      stdout: 'mock tirion: pin applied',
+      stderr: '',
+      diffStat: request.cwd === undefined ? MOCK_DIFF_STAT : gitDiffStat(request.cwd),
+    };
+  }
+  if (request.cwd === undefined) throw new Error('HZ_TIRION=real needs a working tree (cwd)');
+  const bin = opts.bin ?? env['HZ_TIRION_BIN'] ?? 'tirion';
+  const prefixArgs = opts.prefixArgs ?? (env['HZ_TIRION_ENTRY'] === undefined ? [] : [env['HZ_TIRION_ENTRY']]);
+  const timeoutMs = opts.timeoutMs ?? Number(env['HZ_TIRION_TIMEOUT_MS'] ?? 15 * 60_000);
+  const r = spawnSync(bin, [...prefixArgs, '--prompt', fullPrompt(request.prompt)], {
+    cwd: request.cwd,
+    encoding: 'utf8',
+    timeout: timeoutMs,
+    killSignal: 'SIGKILL',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    maxBuffer: 32 * 1024 * 1024,
+    env: { ...env, CI: '1', npm_config_ignore_scripts: 'true', NO_COLOR: '1' },
+  });
+  const stdout = r.stdout ?? '';
+  const timedOut = r.error !== undefined && (r.error as NodeJS.ErrnoException).code === 'ETIMEDOUT';
+  const idFromOutput = /run[ _-]?id[:=\s]+([A-Za-z0-9_-]{6,})/i.exec(stdout)?.[1];
   return {
-    tirionRunId: `mock-${id}`,
-    diffStat: ' package.json | 2 +-\n package-lock.json | 12 ++++++------\n 2 files changed, 7 insertions(+), 7 deletions(-)',
-    prUrl: `mock://pull/${request.branch}`,
-    exitCode: 0,
+    tirionRunId: idFromOutput ?? `tirion-${requestId(request)}`,
+    mode: 'real',
+    exitCode: r.status ?? (timedOut ? 124 : 1),
+    timedOut,
+    stdout,
+    stderr: (r.stderr ?? '') + (r.error !== undefined && !timedOut ? `\n${r.error.message}` : ''),
+    diffStat: gitDiffStat(request.cwd),
   };
 }

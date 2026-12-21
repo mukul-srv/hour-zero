@@ -11,12 +11,16 @@ Things about Omega, Tirion and SonarQube Cloud that were not verified. Each has 
 
 ## Tirion
 
-5. Can `tirion --prompt` run as an Omega worker (recipe 52: `CommandSubagentRunner` with a profile) and return a usable exit status and diff? `src/tirion/run.ts` is a mock with the contract `{ tirionRunId, diffStat, prUrl, exitCode }`.
+5. Can `tirion --prompt` run as an Omega worker (recipe 52: `CommandSubagentRunner` with a profile) and return a usable exit status and diff? **Partly answered.** `src/tirion/run.ts` now runs the binary headless (`HZ_TIRION=real`): stdin closed, timeout, captured output, exit code, and the diff is taken from `git diff --stat` of the worktree, so it does not depend on what Tirion prints. Still open: the exact output format (the run id is parsed only if Tirion prints `run id: <id>`; otherwise a request hash is used), whether Tirion asks for confirmation in some cases, and the Omega `CommandSubagentRunner` wiring. Tirion was not installed on the machine that wrote the wrapper; tests use a fake binary.
 
 ## SonarQube Cloud
 
-6. Reading the quality-gate status for a PR: web API `api/qualitygates/project_status` or the SonarQube MCP server. `src/sonar/gate.ts` is a mock. `sonar remediate` is not used (paid plan).
+6. Reading the quality-gate status for a PR: **answered in code** with the web API `api/qualitygates/project_status?projectKey=..&pullRequest=..` and a bearer token (`src/sonar/gate.ts`), tested against a fake server. Still open: how long SonarQube Cloud takes to analyse a sample-app PR (set `HZ_SONAR_WAIT_MS` from a real measurement) and whether the sample app's PR analysis runs from its own GitHub Actions workflow. `sonar remediate` is not used (paid plan).
 7. The organisation key and project key in `sonar-project.properties` are placeholders.
+
+## Sample app
+
+10. `hour-zero-sample-app` is not published yet. `scripts/build-sample-repo.sh` builds it locally from `fixtures/sample-app/`. The owner pushes it, imports it into SonarQube Cloud and sets `SONAR_SAMPLE_PROJECT_KEY`.
 
 ## Timelines
 

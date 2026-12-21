@@ -1,0 +1,19 @@
+{
+  "name": "halcyon-status",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Halcyon Status: sample product protected by Hour Zero. Static fixture.",
+  "type": "module",
+  "scripts": {
+    "test": "node test.mjs"
+  },
+  "dependencies": {
+    "jquery": "3.7.1",
+    "systeminformation": "5.3.1"
+  },
+  "devDependencies": {
+    "vite": "6.2.3",
+    "eslint": "8.57.0",
+    "eslint-config-prettier": "9.1.0"
+  }
+}

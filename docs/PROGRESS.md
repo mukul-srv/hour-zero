@@ -5,3 +5,4 @@
 - 2026-12-22 12:22 Phase 0c/0d: SAMPLE_REPO unset, config holds a placeholder. Cannot publish without a valid gh token: see BLOCKERS B1, B2, B4.
 - Next: Phase 1, fixer ladder in code with tests.
 - 2026-12-22 14:08 Phase 0c done: sample repo public with tags and release branches. gh auth works outside the sandbox. PRs #10 #11 #12 merged, merged remote branches deleted. Still open: SONAR_TOKEN, sample-app Sonar workflow (BLOCKERS B2).
+- 2026-12-22 15:55 Phase 3: pull-the-plug PASS I1-I5 (run plug-20261222T101659Z), tamper test fails loudly. Evidence in docs/evidence/. Supervisor + npm run unattended merged (#14). Dry run (dry-1, speedup 120, real Tirion) showed 3B Tirion makes no change on the exact command; deterministic fallback with --save-exact is what lands the pin (how: deterministic-fallback, flagged needsHuman).

@@ -15,7 +15,8 @@ Commands for the video, from the repo root:
 - Replay: `npm run start -- replay --speedup 600 --run-id demo-1` (about 40 s).
 - Pull the plug: show `docs/evidence/pull-the-plug.txt` (PASS I1 to I5); live: `bash scripts/pull-the-plug.sh`.
 - Tamper: show `docs/evidence/tamper.txt` (LEDGER INVALID [edited]).
-- Unattended: `npm run unattended`. A partial 45 min run is in `runs/unattended-1-partial`; the full 6 h 40 min run is NOT done yet.
-- Be honest on camera: no Omega agent handoffs; Tirion on the 3B model makes no edit, fixes land via the deterministic fallback flagged needsHuman; the sample-app Sonar gate reads NONE so nothing merges.
+- Real PRs and merges: `docs/evidence/publish-dry-run.txt`, and the closed PRs on the sample app.
+- Unattended: `npm run unattended`. Show `runs/unattended-2` once that run is finished and committed.
+- Be honest on camera: the Omega agents run in a fixed order and only comment, and their text is often wrong; plain code makes every decision; the feed is a replay.
 
 Fallback if a command fails on camera: show the committed evidence files, or re-run the replay with a new run id.

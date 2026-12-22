@@ -1,25 +1,26 @@
-# Final status (partial; 22 Dec 2026, about 17:00 IST)
+# Final status (22 Dec 2026, before the unattended run)
 
-## Done
-- hour-zero public; CI and SonarQube gate green on main for every merged PR (#10 to #16).
-- Fixer ladder (5 rungs, diff guard, how/tokenSpend in the fix payload), gate poll backoff with timeout = NONE, supervisor plus npm run unattended with process-scoped keep-awake. Tests added for each.
-- Sample app public with tags and release branches.
-- pull-the-plug PASS I1 to I5 (docs/evidence/pull-the-plug.txt); tamper test fails loudly (docs/evidence/tamper.txt).
-- README, SUBMISSION, drafts, DEMO, OPEN-QUESTIONS updated.
+## Done, with evidence
 
-## Run
-- Run id unattended-1, T0 2026-12-22 16:05 IST. Stopped early at the owner's request. Span 10:35:07Z to 11:20:07Z = 45 min (target 6 h 40 min NOT met). 12 ledger entries, verify-ledger OK. No fix, gate or merge occurred. Evidence: runs/unattended-1-partial.
+| What | Result | Evidence |
+|---|---|---|
+| Publishing dry run | 5 fixes by local Tirion, 5 real PRs, 5 gates `OK`, 4 merged, the major bump left for a human | `docs/evidence/publish-dry-run.txt` |
+| Tirion on the local 3B model | 12 of 12 pins with one retry allowed, 12 of 16 single attempts | `docs/evidence/tirion-local.txt` |
+| Fixer rung 3 (7b) | one real pass in 98 s, about 27 tok/s at 4096 context | `docs/evidence/tirion-local.txt` |
+| Omega agents on a local model | fixed order: 9 of 9 advisories through all five. Chosen by the model: 0 of 9 (3b), 2 of 9 (7b) | `docs/evidence/omega-agents.txt` |
+| Live mode on the network | 50 KEV entries looked up, 2 npm advisories processed, an outage is reported | `docs/evidence/live-mode.txt` |
+| Crew killed and restarted under the supervisor | same run id, nothing recorded twice, ledger OK | `docs/evidence/restart-drill.txt` |
+| Pull the plug, tamper test | I1 to I5 pass; an edited ledger is rejected | `docs/evidence/pull-the-plug.txt`, `docs/evidence/tamper.txt` |
+| Deadlines | 24 h and 72 h checked against CRA Article 14(2) | `config/hourzero.config.json` |
+| Vendored code, base images, imports | static signals in the exposure report | `docs/LIMITS.md` |
 
-## Mocked or degraded
-- No Omega agents or handoffs; only workflow checkpointing and the scheduler run on Omega.
-- Tirion with qwen2.5:3b made no edit in the dry run; fixes land by the deterministic fallback (needsHuman, never merged).
-- Sample-app SonarQube not set up (B5): gate NONE, merge blocked. HZ_SONAR_WAIT_MS not measured.
-- Rung 3 (7b) untested; Groq rung tested with a fake binary only. Live-mode smoke test not run.
+## Not done
 
-## You must do
-- Set up Sonar for the sample app (docs/BLOCKERS.md B5), then start a new run: npm run unattended from a clean checkout of main.
-- Record the demo, post drafts, submit the form (nothing was submitted).
-- Confirm the AI tools list in the README.
+- **The unattended run of at least 6 h 40 min.** `unattended-1` was stopped after 45 min at the owner's request (`runs/unattended-1-partial`) and does not count.
+- Demo video, social posts, feedback and the submission form (owner).
 
-## Known issues
-- No crew restart was exercised in the long run (only in pull-the-plug and supervisor tests).
+## Degraded or not tested
+
+- The Omega agents only comment, and their text is often wrong. Plain code makes every decision.
+- The Groq rung is tested with a fake binary only (skipped by the owner).
+- The other limits are in `docs/LIMITS.md`.

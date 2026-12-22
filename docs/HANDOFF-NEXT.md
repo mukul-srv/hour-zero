@@ -1,5 +1,7 @@
 # Handoff: state on 22 Dec and what is left
 
+> SUPERSEDED by `docs/FINAL-STATUS.md`. Kept for history; the gaps and steps below are out of date.
+
 For Person A (and anyone picking this up). Read with `03-HANDOFF-for-teammate.md` section 9 (unattended run) and section 11 (submission checklist).
 
 ## Where things stand

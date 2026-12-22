@@ -11,6 +11,7 @@ Also:
 - Exposure status comes from npm lockfiles (v2/v3) only. Other ecosystems are not covered.
 - Without `HZ_SAMPLE_DIR`, `HZ_TIRION=real` and `HZ_PUBLISH=1`, the Fixer and Verifier run their mock paths (deterministic, no git, no network). The mock merge is recorded as `how: mock`.
 - The sample app's own tests check only that `package.json` and `package-lock.json` agree. Real behaviour tests need an install, which the crew never does.
-- The feed is a replay of real historical advisories (CISA KEV and OSV). Live feeds are not implemented.
-- Deadlines are a template, not guidance. A human files anything with a regulator.
-- No model run was done; Omega agents are a stub shell.
+- The unattended run uses a replay of real historical advisories (CISA KEV and OSV). Live mode is separate: it looks up only the newest 50 KEV entries, analyses one package per advisory, and misses a GHSA record that OSV does not link from the CVE. A `last_affected` bound is not applied, so exposure can be over-reported.
+- Deadlines are a template, not legal advice. 24 h and 72 h follow CRA Article 14(2) for actively exploited vulnerabilities in products in scope. The final report, due 14 days after a corrective measure is available, does not run from awareness and is not on the clock board. Awareness is a human and legal judgement. A human files anything with a regulator.
+- The Omega agents only comment. On qwen2.5:3b their text is often wrong, and handoffs chosen by the model rarely reach all five agents.
+- The Groq rung is tested with a fake binary only.

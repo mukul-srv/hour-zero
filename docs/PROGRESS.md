@@ -1,5 +1,7 @@
 # Progress log (IST)
 
+- 2026-12-22 16:52 IST: run unattended-1 STOPPED EARLY at the owner's request. Span 10:35:07Z to 11:20:07Z = 45 min of 6 h 40 min (not met); 12 ledger entries; verify-ledger OK; no fix, gate or merge. Copy in runs/unattended-1-partial. Owner starts a new run later.
+
 - 2026-12-22 12:17 Phase 0a: baseline `npm test` = 80 passed, 2 skipped (14 files). Branch live-feeds-and-summary.
 - 2026-12-22 12:20 Phase 0b: node v24.22.3 (ok). gh auth INVALID. GITHUB_TOKEN missing, SONAR_TOKEN missing, GROQ_API_KEY missing. Ollama responds (qwen2.5:3b, about 64 tok/s); qwen2.5:7b-instruct is installed. Disk and AC not read.
 - 2026-12-22 12:22 Phase 0c/0d: SAMPLE_REPO unset, config holds a placeholder. Cannot publish without a valid gh token: see BLOCKERS B1, B2, B4.

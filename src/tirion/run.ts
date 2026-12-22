@@ -2,10 +2,13 @@
 // No TTY (stdin closed), hard timeout, stdout/stderr captured, exit code returned.
 // Every child process runs with npm_config_ignore_scripts=true, and the prompt forbids installs without --ignore-scripts.
 // HZ_TIRION=real runs the binary (HZ_TIRION_BIN, default "tirion"; HZ_TIRION_ENTRY = optional script arg for node-style bins).
+// The model is HZ_TIRION_PROVIDER / HZ_TIRION_MODEL (default: local ollama qwen2.5:3b), passed as Tirion's TIRION_BUILD_* variables.
+// Without them Tirion uses the user's saved Build model, which may be a paid cloud one.
 // Anything else = deterministic mock.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { resolveBin } from '../sample/bin.js';
 
@@ -18,7 +21,7 @@ export interface TirionRequest {
   cwd?: string;
   /** The pin change the prompt asks for. The mock applies it so the pipeline runs without Tirion. */
   edit?: { name: string; version: string };
-  /** Send the prompt as is, without the long safety rules (they confuse a 3B model given one exact command). */
+  /** One exact command: send the prompt as is (the long safety rules confuse a 3B model), give it only the shell tool and a short system prompt. */
   exact?: boolean;
 }
 
@@ -62,6 +65,14 @@ export function checkPrompt(prompt: string): void {
 }
 
 export const fullPrompt = (prompt: string): string => `${prompt}\n\n${SAFETY_RULES}`;
+
+/** Replaces Tirion's base instructions for an exact-command run: a small local model follows a short prompt far better. */
+export const EXACT_INSTRUCTIONS = [
+  'You run one shell command for an automated dependency bump.',
+  'Call the shell tool exactly once, with exactly the command the user gives.',
+  'Never create, edit or delete files yourself. Never commit or push.',
+  'After the command ends, reply with only: RESULT: done',
+].join('\n');
 
 const MOCK_DIFF_STAT = ' package-lock.json | 4 ++--\n package.json      | 2 +-\n 2 files changed, 3 insertions(+), 3 deletions(-)';
 
@@ -124,15 +135,32 @@ export function runTirion(request: TirionRequest, opts: TirionOptions = {}): Tir
   const bin = opts.bin ?? env['HZ_TIRION_BIN'] ?? 'tirion';
   const prefixArgs = opts.prefixArgs ?? (env['HZ_TIRION_ENTRY'] === undefined ? [] : [env['HZ_TIRION_ENTRY']]);
   const timeoutMs = opts.timeoutMs ?? Number(env['HZ_TIRION_TIMEOUT_MS'] ?? 15 * 60_000);
-  const r = spawnSync(resolveBin(bin, env), [...prefixArgs, '--prompt', request.exact === true ? request.prompt : fullPrompt(request.prompt)], {
+  const childEnv = {
+    ...env,
+    CI: '1',
+    npm_config_ignore_scripts: 'true',
+    NO_COLOR: '1',
+    TIRION_BUILD_PROVIDER_PROFILE: env['HZ_TIRION_PROVIDER'] || env['TIRION_BUILD_PROVIDER_PROFILE'] || 'ollama',
+    TIRION_BUILD_BASE_MODEL: env['HZ_TIRION_MODEL'] || env['TIRION_BUILD_BASE_MODEL'] || 'qwen2.5:3b',
+  };
+  // Outside the working tree, so it can never show up in the diff.
+  const scratch = request.exact === true ? mkdtempSync(join(tmpdir(), 'hz-tirion-')) : undefined;
+  let exactArgs: string[] = [];
+  if (scratch !== undefined) {
+    const file = join(scratch, 'instructions.md');
+    writeFileSync(file, EXACT_INSTRUCTIONS);
+    exactArgs = ['--no-subagents', '--no-memory-auto-save', '--allow-tool', 'shell', '--instructions-file', file];
+  }
+  const r = spawnSync(resolveBin(bin, env), [...prefixArgs, ...exactArgs, '--prompt', request.exact === true ? request.prompt : fullPrompt(request.prompt)], {
     cwd: request.cwd,
     encoding: 'utf8',
     timeout: timeoutMs,
     killSignal: 'SIGKILL',
     stdio: ['ignore', 'pipe', 'pipe'],
     maxBuffer: 32 * 1024 * 1024,
-    env: { ...env, CI: '1', npm_config_ignore_scripts: 'true', NO_COLOR: '1' },
+    env: childEnv,
   });
+  if (scratch !== undefined) rmSync(scratch, { recursive: true, force: true });
   const stdout = r.stdout ?? '';
   const timedOut = r.error !== undefined && (r.error as NodeJS.ErrnoException).code === 'ETIMEDOUT';
   const idFromOutput = /run[ _-]?id[:=\s]+([A-Za-z0-9_-]{6,})/i.exec(stdout)?.[1];

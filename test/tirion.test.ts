@@ -1,8 +1,8 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { checkPrompt, changedFiles, fullPrompt, runTirion } from '../src/tirion/run.js';
+import { checkPrompt, changedFiles, EXACT_INSTRUCTIONS, fullPrompt, runTirion } from '../src/tirion/run.js';
 import { buildSampleRepo, tmp } from './helpers.js';
 
 const checkout = (repo: string, ref: string): void => {
@@ -57,6 +57,33 @@ describe('tirion wrapper', () => {
     expect(seen.ignoreScripts).toBe('true');
     expect(seen.ci).toBe('1');
     expect(seen.prompt).toBe(fullPrompt(req().prompt));
+  });
+
+  it('real mode: defaults to the local model, HZ_TIRION_* overrides, exact runs get the shell tool only', () => {
+    const repo = buildSampleRepo();
+    checkout(repo, 'release/1.0');
+    const spy = join(tmp(), 'spy.mjs');
+    writeFileSync(
+      spy,
+      `import { readFileSync, writeFileSync } from 'node:fs';
+const argv = process.argv.slice(2);
+const i = argv.indexOf('--instructions-file');
+writeFileSync('.spy.json', JSON.stringify({ argv, instructions: i < 0 ? null : readFileSync(argv[i + 1], 'utf8'), provider: process.env.TIRION_BUILD_PROVIDER_PROFILE, model: process.env.TIRION_BUILD_BASE_MODEL }));
+`,
+    );
+    const seen = (env: NodeJS.ProcessEnv, exact: boolean) => {
+      runTirion({ ...req(repo), exact }, { env: { ...real, ...env }, bin: process.execPath, prefixArgs: [spy] });
+      return JSON.parse(readFileSync(join(repo, '.spy.json'), 'utf8')) as { argv: string[]; instructions: string | null; provider: string; model: string };
+    };
+    const local = seen({}, true);
+    expect(local).toMatchObject({ provider: 'ollama', model: 'qwen2.5:3b', instructions: EXACT_INSTRUCTIONS });
+    expect(local.argv.join(' ')).toContain('--allow-tool shell');
+    expect(local.argv).toContain('--no-subagents');
+    expect(local.argv).not.toContain('--allow-network');
+    expect(existsSync(local.argv[local.argv.indexOf('--instructions-file') + 1]!)).toBe(false);
+    const over = seen({ HZ_TIRION_PROVIDER: 'groq', HZ_TIRION_MODEL: 'openai/gpt-oss-120b' }, false);
+    expect(over).toMatchObject({ provider: 'groq', model: 'openai/gpt-oss-120b', instructions: null });
+    expect(over.argv).toEqual(['--prompt', fullPrompt(req().prompt)]);
   });
 
   it('real mode: non-zero exit is reported with stderr', () => {

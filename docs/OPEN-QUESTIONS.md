@@ -28,4 +28,4 @@ Things about Omega, Tirion and SonarQube Cloud that were not verified. Each has 
 
 ## Live mode
 
-9. `src/feed/kev.ts` and `osv.ts` (live feeds, stretch) are not implemented. `HZ_MODE=live` exits with an error.
+9. `HZ_MODE=live` reads CISA KEV and resolves aliases via OSV (`src/feed/live.ts`). Unit-tested with mapped records; not run against the network.

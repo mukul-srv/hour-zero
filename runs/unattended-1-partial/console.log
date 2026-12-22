@@ -1,0 +1,16 @@
+.env not found. Continuing without it.
+start run unattended-1 t0=2026-12-22T10:35:07.445Z
+watcher new CVE-2020-11023 (CVE-2020-11023)
+archaeologist exposure exposure:CVE-2020-11023:v0.9.0
+archaeologist exposure exposure:CVE-2020-11023:v1.0.0
+archaeologist exposure exposure:CVE-2020-11023:v1.1.0
+(node:11752) [OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT] Warning: tool calls re-run on resume: no durable tool journal. Set up a tool journal, or move effects after the last workflowInterrupt() call; see https://docs.futureagi.com/docs/omega/orchestration/workflows-execution#pause-inside-a-tool-step
+(Use `node --trace-warnings ...` to show where the warning was created)
+watcher heartbeat (waiting for replay-02)
+watcher heartbeat (waiting for replay-02)
+watcher heartbeat (waiting for replay-02)
+watcher heartbeat (waiting for replay-02)
+watcher new CVE-2025-29927 (CVE-2025-29927)
+archaeologist exposure exposure:CVE-2025-29927:v0.9.0
+archaeologist exposure exposure:CVE-2025-29927:v1.0.0
+archaeologist exposure exposure:CVE-2025-29927:v1.1.0

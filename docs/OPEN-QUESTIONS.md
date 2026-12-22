@@ -26,6 +26,19 @@ Things about Omega, Tirion and SonarQube Cloud that were not verified. Each has 
 
 8. The 24h and 72h deadlines are a configurable template in `config/hourzero.config.json`. Verify against current official guidance before relying on them. Nothing here is a filing or legal advice.
 
+## Answers since the first write (22 Dec 2026)
+
+- Q1: real packages are `@future-agi/omega-*`; used throughout.
+- Q2: agents still not run; `defineTeam` handoffs cut. Exposure runs as an Omega workflow with a checkpoint file. Pull-the-plug printed OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT: tool calls re-run on resume without a tool journal; ledger step keys make the re-run harmless.
+- Q3: heartbeat and Scribe tick go through the recipe 41 scheduler with a queue file (PR #10). Not tested across a host restart in a long run.
+- Q4: qwen2.5:3b through Ollama responds (about 64 tok/s). No Omega agent ran on it.
+- Q5: Tirion output format still unknown. With the 3B model Tirion made no change on the exact-command prompt in a dry run; the deterministic fallback with --save-exact landed the pin.
+- Q6: Sonar timing NOT measured; the sample app has no Sonar project (BLOCKERS B5), so gates read NONE.
+- Q7: keys set for hour-zero; CI gate works on PRs.
+- Q10: sample app published at https://github.com/mukul-srv/hour-zero-sample-app.
+- Q9: live smoke test not run.
+- Run unattended-1 stopped after 45 min on request (docs/FINAL-STATUS.md).
+
 ## Live mode
 
 9. `HZ_MODE=live` reads CISA KEV and resolves aliases via OSV (`src/feed/live.ts`). Unit-tested with mapped records; not run against the network.

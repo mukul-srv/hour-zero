@@ -9,7 +9,7 @@
 | Fixer rung 3 (7b) | one real pass in 98 s, about 27 tok/s at 4096 context | `docs/evidence/tirion-local.txt` |
 | Omega agents on a local model | fixed order: 9 of 9 advisories through all five. Chosen by the model: 0 of 9 (3b), 2 of 9 (7b) | `docs/evidence/omega-agents.txt` |
 | Live mode on the network | 50 KEV entries looked up, 2 npm advisories processed, an outage is reported | `docs/evidence/live-mode.txt` |
-| Crew killed and restarted under the supervisor | same run id, nothing recorded twice, ledger OK | `docs/evidence/restart-drill.txt` |
+| Crew killed and restarted under the supervisor | 39 min 18 s mock replay, killed after 20 min, one resume, 94 valid entries | `docs/evidence/restart-drill.txt`, `docs/evidence/restart-long.md` |
 | Pull the plug, tamper test | I1 to I5 pass; an edited ledger is rejected | `docs/evidence/pull-the-plug.txt`, `docs/evidence/tamper.txt` |
 | Deadlines | 24 h and 72 h checked against CRA Article 14(2) | `config/hourzero.config.json` |
 | Vendored code, base images, imports | static signals in the exposure report | `docs/LIMITS.md` |

@@ -66,6 +66,22 @@ describe('fixer (real git, mock Tirion)', () => {
     expect(git(repo, ['rev-parse', branch])).toBe(head);
   });
 
+  it('accepts a fast-forward to a merge already in the upstream release history', () => {
+    const { repo, opts, exposures } = setup();
+    const merge = git(repo, ['commit-tree', 'release/1.0^{tree}', '-p', 'release/1.0', '-p', 'main', '-m', 'upstream']);
+    git(repo, ['update-ref', 'refs/remotes/origin/release/1.0', merge]);
+    git(repo, ['branch', branchFor('systeminformation', 'v1.0.0'), merge]);
+    expect(proposeFix(exposures('CVE-2021-21315')[1]!, 'systeminformation', [], opts)?.needsHuman).toBe(false);
+  });
+
+  it('rejects an unexpected merge left by a killed agent', () => {
+    const { repo, opts, exposures } = setup();
+    const other = git(repo, ['commit-tree', 'main^{tree}', '-p', 'release/1.0', '-m', 'other']);
+    const merge = git(repo, ['commit-tree', 'release/1.0^{tree}', '-p', 'release/1.0', '-p', other, '-m', 'unverified merge']);
+    git(repo, ['branch', branchFor('systeminformation', 'v1.0.0'), merge]);
+    expect(proposeFix(exposures('CVE-2021-21315')[1]!, 'systeminformation', [], opts)).toMatchObject({ needsHuman: true, reason: 'missing Fixer provenance' });
+  });
+
   it('does not publish a matching pin without Fixer provenance', () => {
     const { opts, exposures } = setup();
     const exposure = exposures('CVE-2021-21315')[1]!;

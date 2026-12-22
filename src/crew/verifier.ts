@@ -23,17 +23,17 @@ export interface TestRun {
 }
 
 /** Runs HZ_TEST_CMD (default `npm test --ignore-scripts`) in a detached checkout of the fix branch. */
-export function runTests(repo: string, branch: string, workDir: string, env: NodeJS.ProcessEnv): TestRun {
+export function runTests(repo: string, branch: string, workDir: string, env: NodeJS.ProcessEnv, revision = branch): TestRun {
   if (!gitOk(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])) return { passed: false, output: `branch ${branch} not found` };
   const path = join(workDir, `verify-${branch.replace(/[^a-z0-9.-]+/gi, '_')}`);
   if (existsSync(join(path, '.git'))) {
-    git(path, ['checkout', '-q', '--detach', branch]);
+    git(path, ['checkout', '-q', '--detach', revision]);
     git(path, ['reset', '-q', '--hard']);
     git(path, ['clean', '-q', '-fd']);
   } else {
     mkdirSync(workDir, { recursive: true });
     git(repo, ['worktree', 'prune']);
-    git(repo, ['worktree', 'add', '-q', '--detach', path, branch]);
+    git(repo, ['worktree', 'add', '-q', '--detach', path, revision]);
   }
   const [bin = 'npm', ...args] = (env['HZ_TEST_CMD'] ?? 'npm test --ignore-scripts').split(' ').filter((a) => a !== '');
   if (/^npm|^npx/.test(bin) && /\b(ci|install|i)\b/.test(args[0] ?? '')) return { passed: false, output: 'refusing: the test command may not install' };
@@ -51,7 +51,7 @@ export async function verifyFix(fix: FixResult, now: Date = new Date(), opts: Ve
     testsPassed = prRef.startsWith('mock://'); // mock pipeline only; a real PR without a checkout never passes
   } else {
     headSha = cmd('git', ['rev-parse', '--verify', '--quiet', `refs/heads/${fix.branch}`], repo).stdout || undefined;
-    testsPassed = runTests(repo, fix.branch, opts.workDir ?? env['HZ_WORK_DIR'] ?? join(ROOT, 'work', 'sample-worktrees'), env).passed;
+    testsPassed = headSha !== undefined && runTests(repo, fix.branch, opts.workDir ?? env['HZ_WORK_DIR'] ?? join(ROOT, 'work', 'sample-worktrees'), env, headSha).passed;
   }
   // The gate must be for the commit that was tested; a stale analysis of an older head reads NONE.
   const sonarGate = await readQualityGate(prRef, { ...opts, ...(headSha === undefined ? {} : { headSha }) });

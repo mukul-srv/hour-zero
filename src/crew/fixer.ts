@@ -156,6 +156,13 @@ export function proposeFix(exposure: ExposureReport, pkgName: string, openFixes:
   const prior = git(tree, ['rev-list', '-1', '--first-parent', '--no-merges', `${releaseBranch}..HEAD`]);
   const previous = prior ? provenanceOn(repo, prior) : undefined;
   const unverified = (): FixResult => result({ tirionRunId: 'unknown', diffStat: diffVsBase() }, ['missing Fixer provenance']);
+  // A merge left by a crash must be the clean integration of the fetched release, not an agent edit.
+  const parents = git(tree, ['show', '-s', '--format=%P', 'HEAD']).split(' ');
+  if (parents.length > 1 && !gitOk(tree, ['merge-base', '--is-ancestor', 'HEAD', releaseBranch]) && !gitOk(tree, ['merge-base', '--is-ancestor', 'HEAD', `refs/remotes/origin/${releaseBranch}`])) {
+    if (parents.length !== 2 || parents[0] !== prior || !previous || !gitOk(tree, ['merge-base', '--is-ancestor', 'HEAD^2', `refs/remotes/origin/${releaseBranch}`])) return unverified();
+    const expected = cmd('git', ['merge-tree', '--write-tree', 'HEAD^1', 'HEAD^2'], tree);
+    if (!expected.ok || expected.stdout !== git(tree, ['rev-parse', 'HEAD^{tree}'])) return unverified();
+  }
   if (prior && !previous && !gitOk(tree, ['merge-base', '--is-ancestor', prior, `refs/remotes/origin/${releaseBranch}`])) return unverified();
 
   // Idempotent: the branch already pins the target or newer, so reuse it without a new Tirion run.

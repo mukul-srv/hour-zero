@@ -138,7 +138,7 @@ describe('verifier', () => {
       const local = await verifyFix(fix, new Date(), { env, sampleDir: repo, workDir });
       expect(local).toMatchObject({ prRef: fix.branch, testsPassed: true, sonarGate: 'NONE', mergeAllowed: false }); // no PR = no gate
       const published = await verifyFix({ ...fix, prUrl: PR }, new Date(), { env, sampleDir: repo, workDir });
-      expect(published).toMatchObject({ testsPassed: true, sonarGate: 'OK', mergeAllowed: true });
+      expect(published).toMatchObject({ headSha: git(repo, ['rev-parse', fix.branch]), testsPassed: true, sonarGate: 'OK', mergeAllowed: true });
       const human = await verifyFix({ ...fix, prUrl: PR, needsHuman: true }, new Date(), { env, sampleDir: repo, workDir });
       expect(human.mergeAllowed).toBe(false);
     } finally {

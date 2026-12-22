@@ -1,0 +1,104 @@
+Tirion on a local model: real runs, 2026-12-22. Windows 11, RTX 4050 6 GB, Ollama 0.40.18, tirion 0.6.0.998.
+Throwaway repos only (scripts/build-sample-repo.sh into %TEMP%). Never the published sample app. No Groq calls.
+No live run here fell in an Ollama outage: each batch started after /api/version answered.
+Outputs below are the captured ones, trimmed of PowerShell error decoration and token-free progress lines.
+
+ROOT CAUSE of the dry run's "made no change"
+1. run.ts passed no TIRION_BUILD_* and scripts/launch-run.ps1 sets none, so Tirion used the user's saved Build model
+   (claude-sonnet-5-5). qwen2.5:3b was never called.
+2. That model asked for network with the npm call; headless Tirion without --allow-network refused it.
+
+$ tirion sessions list --all-workspaces --json     (the 10 dry-run sessions under C:\Coding\hz-dry-work)
+  provider=claude-plan model=claude-sonnet-5-5 in every one
+
+$ tirion sessions export sess_7b475d3ca2f9c93e     (hz_fix-systeminformation-v1.0.0, excerpt)
+  "sandbox_permissions": "with_network"  "backend": "windows-restricted-token"  "network_closed": true
+  "the up-front network consent of this headless run does not cover a command that names no host, so nothing is
+   asked and the network stays closed; a bare `--allow-network` or `[permissions] unattended_network_consent` ..."
+  RESULT: not done. The command failed with exit 1 because the sandbox closed the network:
+  `getaddrinfo ENOTFOUND registry.npmjs.org`.
+
+--allow-network was NOT added: in the qwen runs below npm reached the registry with a cold npm cache without it.
+The dry run also predates --save-exact (its commands lack it), hence its fallback's "^5.3.1".
+Other dry-run vite rungs ended with exit 124 (15 min timeout); one transcript says npm ran for over 10 minutes.
+
+PROMPT = "Run exactly this command in the current directory and nothing else: npm install vite@6.2.4 --save-exact
+--package-lock-only --ignore-scripts. Do not edit any file by hand. Do not commit. Print RESULT: done."
+
+=== A. Old code path, no model variables:  tirion --timeout 600 --prompt PROMPT
+exit=0 secs=27
+stdout: RESULT: done. The command ran with exit code 0: `up to date, audited 16 packages`. ...
+stderr: tool: shell, npm install vite@6.2.4 --save-exact --package-lock-only --ignore-scripts
+        tirion: completed in 23s, 1 tool call, claude-haiku-5-5, 76,503 input and 435 output tokens, $0.12
+status:  M package-lock.json  M package.json
+(A paid cloud model, not the local one. It succeeded this time.)
+
+=== B. FAILURE: tirion --build-provider-profile ollama --build-base-model qwen2.5:3b --prompt PROMPT
+exit=1
+error: cli: Build Provider profile "ollama" is not defined in the admitted settings; ... select it for one launch with
+TIRION_BUILD_PROVIDER_PROFILE=ollama
+
+=== C. TIRION_BUILD_PROVIDER_PROFILE=ollama TIRION_BUILD_BASE_MODEL=qwen2.5:3b, otherwise the old arguments
+run 1: exit=0 secs=29, 1 tool call, 46,797 input tokens; package.json and package-lock.json changed
+run 2: exit=0 secs=21, 2 tool calls. FAILS the diff guard:
+  tool: shell, npm install vite@6.2.4 --save-exact --package-lock-only --ignore-scripts
+  tool: write_file, %TEMP%\hz-tirion-repro\index.js
+  status:  M package-lock.json  M package.json  ?? index.js
+
+=== D. Plus --no-subagents --instructions-file <EXACT_INSTRUCTIONS>, cold npm cache: 2 of 3
+run 1: exit=0 secs=66  M package-lock.json  M package.json
+run 2: exit=0 secs=70  M package-lock.json  M package.json
+run 3: exit=0 secs=46  FAILS: no change
+  tool: shell, failed: invalid tool arguments: missing field `command`
+  tirion: completed in 43s, 1 tool call failed, qwen2.5:3b
+
+=== E. Plus --no-memory-auto-save --allow-tool shell (the form now in run.ts): 2 of 2
+run 1: exit=0 secs=42  M package-lock.json  M package.json
+run 2: exit=0 secs=21  M package-lock.json  M package.json
+
+=== F. SUCCESS RATE through the real proposeFix (run.ts + Fixer diff guard), qwen2.5:3b, cold npm cache per case
+The fallback's npm was pointed at a missing file, so only Tirion rungs could pass.
+how="tirion": first attempt passed. how="tirion-retry": first failed, second passed.
+RESULT: 12/12 cases landed; 12/16 single attempts passed (75%).
+
+batch 1
+{"id":"CVE-2021-21315","release":"v1.0.0","pkg":"systeminformation","target":"5.3.1","how":"tirion-retry","needsHuman":false,"secs":25}
+{"id":"CVE-2025-31125","release":"v1.1.0","pkg":"vite","target":"6.2.4","how":"tirion","needsHuman":false,"secs":27}
+{"id":"CVE-2025-31125","release":"v1.0.0","pkg":"vite","target":"5.4.16","how":"tirion-retry","needsHuman":false,"secs":32}
+{"id":"CVE-2026-140097","release":"v1.1.0","pkg":"vite","target":"6.4.6","how":"tirion","needsHuman":false,"secs":31}
+{"id":"CVE-2021-21315","release":"v1.0.0","pkg":"systeminformation","target":"5.3.1","how":"tirion","needsHuman":false,"secs":19}
+{"id":"CVE-2025-31125","release":"v1.1.0","pkg":"vite","target":"6.2.4","how":"tirion","needsHuman":false,"secs":34}
+batch 2
+{"id":"CVE-2021-21315","release":"v1.0.0","pkg":"systeminformation","target":"5.3.1","how":"tirion-retry","needsHuman":false,"secs":32}
+{"id":"CVE-2025-31125","release":"v1.1.0","pkg":"vite","target":"6.2.4","how":"tirion","needsHuman":false,"secs":30}
+{"id":"CVE-2025-31125","release":"v1.0.0","pkg":"vite","target":"5.4.16","how":"tirion-retry","needsHuman":false,"secs":39}
+{"id":"CVE-2026-140097","release":"v1.1.0","pkg":"vite","target":"6.4.6","how":"tirion","needsHuman":false,"secs":29}
+{"id":"CVE-2026-140097","release":"v1.0.0","pkg":"vite","target":"6.4.6","how":"tirion","needsHuman":true,"reason":"major bump, no backport","secs":24}
+{"id":"CVE-2021-21315","release":"v1.0.0","pkg":"systeminformation","target":"5.3.1","how":"tirion","needsHuman":false,"secs":23}
+Every landed branch changed only package-lock.json and package.json.
+
+The two logged first-attempt failures (batch 2):
+  tool: shell, npm install systeminformation@5.3.1 ... , cancelled
+  tool: shell, npm install vite@5.4.16 ... , failed: invalid tool arguments: `workdir` path does not exist ...
+  (the model invented a workdir)
+
+=== G. qwen2.5:7b-instruct speed: POST /api/generate (options num_ctx, num_predict=200), then GET /api/ps
+(3b models unloaded first; 0 MiB VRAM in use)
+ctx=4096  run=1 eval_tokens=108 eval_tps=27.25 load_s=12    total_s=16.7
+ctx=4096  run=2 eval_tokens=137 eval_tps=27.74 load_s=0.3   total_s=5.7     size=4.8GB  vram=3.91GB
+ctx=8192  run=1 eval_tokens=98  eval_tps=23.68 load_s=78.8  total_s=83.3
+ctx=8192  run=2 eval_tokens=107 eval_tps=23.73 load_s=0.1   total_s=4.6     size=5.04GB vram=3.82GB
+ctx=32768 run=1 eval_tokens=106 eval_tps=17.56 total_s=18
+ctx=32768 run=2 eval_tokens=112 eval_tps=16.64 total_s=6.8                  size=6.37GB vram=3.91GB
+The earlier "about 1 token/s" did not reproduce.
+
+=== H. RUNG 3 for real: OLLAMA_CONTEXT_LENGTH=4096 HZ_FIXER_7B_TPS=27, the two 3b rungs forced to exit 9 by a wrapper
+{"id":"CVE-2025-31125","release":"v1.1.0","pkg":"vite","target":"6.2.4","how":"tirion-7b","needsHuman":false,"secs":98}
+  files: package-lock.json package.json
+tool: shell, npm install vite@6.2.4 --save-exact --package-lock-only --ignore-scripts
+warning: Run warning: ollama/qwen2.5:7b-instruct: Ollama runs part of this model on the CPU at the context window
+Tirion asks for, so reading each prompt takes several times longer. A smaller Context window (`num_ctx`) ... /config
+tirion: completed in 1m 32s, 1 tool call running, qwen2.5:7b-instruct, 50,329 input and 173 output tokens, $0.00
+/api/ps during the run showed ctx=32768 size=6.37 GB vram=3.91 GB:
+OLLAMA_CONTEXT_LENGTH does not cap the context Tirion requests.
+Afterwards the 7b was unloaded.

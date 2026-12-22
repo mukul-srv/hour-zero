@@ -199,6 +199,7 @@ function ladder(pkgName: string, target: string, env: NodeJS.ProcessEnv, opts: F
   const rungs = [tirion('tirion'), tirion('tirion-retry')];
   const ctx = Number(env['OLLAMA_CONTEXT_LENGTH'] ?? 0);
   // Rung 3: only with a capped context AND a measured speed (HZ_FIXER_7B_TPS, set by the operator after measuring).
+  // OLLAMA_CONTEXT_LENGTH is the operator's declaration only: Tirion asks Ollama for its own context window (32768 seen).
   if (ctx >= 4096 && ctx <= 8192 && Number(env['HZ_FIXER_7B_TPS'] ?? 0) >= 8) rungs.push(tirion('tirion-7b', { HZ_TIRION_MODEL: 'qwen2.5:7b-instruct' }));
   if ((env['GROQ_API_KEY'] ?? '') !== '') rungs.push(tirion('tirion-groq', { HZ_TIRION_PROVIDER: 'groq', HZ_TIRION_MODEL: 'openai/gpt-oss-120b' }));
   rungs.push({

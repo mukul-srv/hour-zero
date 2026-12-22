@@ -73,9 +73,14 @@ function worktreeFor(repo: string, workDir: string, branch: string, base: string
   return path;
 }
 
-function runIdOn(repo: string, branch: string): string | undefined {
-  const r = cmd('git', ['log', '-1', `--format=%(trailers:key=${TRAILER},valueonly)`, branch], repo);
-  return r.ok && r.stdout !== '' ? r.stdout.split('\n')[0]!.trim() : undefined;
+function provenanceOn(repo: string, branch: string): { tirionRunId: string; how: string } | undefined {
+  const r = cmd('git', ['log', '-1', `--format=%ce%n%(trailers:key=${TRAILER},valueonly,separator=;)%n%(trailers:key=Fixer-How,valueonly,separator=;)`, branch], repo);
+  const [email, tirionRunId, how] = r.stdout.split('\n');
+  if (!r.ok || email !== 'fixer@hour-zero.invalid' || !tirionRunId || !/^[\w-]+$/.test(tirionRunId)) return undefined;
+  // Older fallback commits predate Fixer-How, but their run ID is unambiguous.
+  if (tirionRunId === 'deterministic-fallback') return { tirionRunId, how: tirionRunId };
+  if (!how || !['mock', 'tirion', 'tirion-retry', 'tirion-7b', 'tirion-groq'].includes(how)) return undefined;
+  return { tirionRunId, how };
 }
 
 /**
@@ -92,15 +97,15 @@ export function takeInBase(tree: string, base: string): boolean {
 
 /** Push and open (or find) a draft PR against the release branch. Only with HZ_PUBLISH=1. */
 function publish(tree: string, branch: string, base: string, title: string, body: string, env: NodeJS.ProcessEnv): string | undefined {
-  git(tree, ['push', '-q', '-u', 'origin', branch]);
+  if (!gitOk(tree, ['push', '-q', '-u', 'origin', branch])) return undefined;
   const found = cmd('gh', ['pr', 'list', '--head', branch, '--state', 'open', '--json', 'url', '--jq', '.[0].url'], tree, 60_000, env);
-  if (found.ok && found.stdout !== '') {
-    cmd('gh', ['pr', 'edit', branch, '--title', title, '--body', body], tree, 60_000, env);
-    return found.stdout;
+  if (!found.ok) return undefined;
+  if (found.stdout !== '') {
+    const edited = cmd('gh', ['pr', 'edit', branch, '--title', title, '--body', body], tree, 60_000, env);
+    return edited.ok ? found.stdout : undefined;
   }
   const created = cmd('gh', ['pr', 'create', '--draft', '--base', base, '--head', branch, '--title', title, '--body', body], tree, 120_000, env);
-  if (!created.ok) throw new Error(`gh pr create failed: ${created.stderr}`);
-  return created.stdout.split('\n').at(-1);
+  return created.ok ? created.stdout.split('\n').at(-1) : undefined;
 }
 
 /**
@@ -138,21 +143,38 @@ export function proposeFix(exposure: ExposureReport, pkgName: string, openFixes:
     supersedes === undefined ? '' : `Supersedes the earlier fix for ${supersedes} on this branch.`,
     'Only the Verifier may merge, and only when tests pass and the SonarQube quality gate is OK. Draft only; not legal advice.',
   ].filter((l) => l !== '').join('\n\n');
-  const maybePublish = (): { prUrl?: string } => {
-    if (env['HZ_PUBLISH'] !== '1') return {};
-    const url = publish(tree, branch, releaseBranch, title, body, env);
-    return url === undefined ? {} : { prUrl: url };
+  const finish = (run: { tirionRunId: string; how: string; tokenSpend?: number }): FixResult => {
+    const extra = run.how === 'deterministic-fallback' ? ['deterministic fallback used'] : [];
+    const fields = { ...run, diffStat: diffVsBase() };
+    if (env['HZ_PUBLISH'] !== '1') return result(fields, extra);
+    const prUrl = publish(tree, branch, releaseBranch, title, body, env);
+    return prUrl ? result({ ...fields, prUrl }, extra) : result(fields, [...extra, 'draft PR publication failed']);
   };
+
+  // A killed agent may have committed before our guard ran, even without finishing the pin.
+  // A prior takeInBase merge is not a run: inspect the Fixer commit on its first-parent side.
+  const prior = git(tree, ['rev-list', '-1', '--first-parent', '--no-merges', `${releaseBranch}..HEAD`]);
+  const previous = prior ? provenanceOn(repo, prior) : undefined;
+  const unverified = (): FixResult => result({ tirionRunId: 'unknown', diffStat: diffVsBase() }, ['missing Fixer provenance']);
+  if (prior && !previous && !gitOk(tree, ['merge-base', '--is-ancestor', prior, `refs/remotes/origin/${releaseBranch}`])) return unverified();
 
   // Idempotent: the branch already pins the target or newer, so reuse it without a new Tirion run.
   const current = pinnedOn(repo, branch, pkgName);
   if (current !== undefined && cmpVersion(current, target) >= 0 && current !== pinnedOn(repo, releaseBranch, pkgName)) {
-    return result({ ...maybePublish(), tirionRunId: runIdOn(repo, branch) ?? 'unknown', diffStat: diffVsBase() });
+    return previous && prior === git(tree, ['rev-parse', 'HEAD']) ? finish(previous) : unverified();
   }
 
-  if (env['HZ_PUBLISH'] === '1' && !takeInBase(tree, releaseBranch)) {
-    return result({ tirionRunId: 'none', diffStat: '' }, [`${branch} conflicts with ${releaseBranch}`]);
+  if (env['HZ_PUBLISH'] === '1') {
+    try {
+      if (!takeInBase(tree, releaseBranch)) {
+        return result({ tirionRunId: 'none', diffStat: '' }, [`${branch} conflicts with ${releaseBranch}`]);
+      }
+    } catch {
+      return result({ tirionRunId: 'none', diffStat: '' }, ['release branch fetch or merge failed']);
+    }
   }
+
+  const start = git(tree, ['rev-parse', 'HEAD']);
 
   const resetTree = (): void => {
     git(tree, ['reset', '-q', '--hard']);
@@ -178,12 +200,18 @@ export function proposeFix(exposure: ExposureReport, pkgName: string, openFixes:
   for (const [i, a] of attempts.entries()) {
     const run = a.run(request, tree, exposure);
     lastRunId = run.tirionRunId;
+    if (git(tree, ['branch', '--show-current']) !== branch || git(tree, ['rev-parse', 'HEAD']) !== start) {
+      git(tree, ['checkout', '-q', '-f', branch]);
+      git(tree, ['reset', '-q', '--hard', start]);
+      git(tree, ['clean', '-q', '-fd']);
+      return result({ tirionRunId: lastRunId, diffStat: '', how: a.how }, ['unexpected agent commit or branch change']);
+    }
     const failure = judge(run.exitCode, run.timedOut);
     if (failure === undefined) {
       git(tree, ['add', '--', ...ALLOWED_FILES]);
-      git(tree, ['-c', 'user.name=hour-zero-fixer', '-c', 'user.email=fixer@hour-zero.invalid', 'commit', '-q', '-m', `${title}\n\n${exposure.advisoryId}\n\n${TRAILER}: ${run.tirionRunId}`]);
+      git(tree, ['-c', 'user.name=hour-zero-fixer', '-c', 'user.email=fixer@hour-zero.invalid', 'commit', '-q', '-m', `${title}\n\n${exposure.advisoryId}\n\n${TRAILER}: ${run.tirionRunId}\nFixer-How: ${a.how}`]);
       const spend = a.how === 'tirion-groq' ? { tokenSpend: Math.ceil((a.promptChars + run.stdout.length) / 4) } : {};
-      return result({ ...maybePublish(), tirionRunId: run.tirionRunId, diffStat: diffVsBase(), how: a.how, ...spend }, failures.length > 0 && a.how === 'deterministic-fallback' ? ['deterministic fallback used'] : []);
+      return finish({ tirionRunId: run.tirionRunId, how: a.how, ...spend });
     }
     failures.push(`rung ${i + 1} ${a.how}: ${failure}`);
     lastDiffStat = gitDiffStat(tree);

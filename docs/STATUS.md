@@ -24,3 +24,12 @@ Repo: https://github.com/mukul-srv/hour-zero (public). Readiness tool: drafts on
 - Point Tirion at the local model and bump one dependency in a throwaway repo. Not run.
 - Check the 24h/72h deadline template against current official guidance.
 - Not covered: vendored code, base images, reachability.
+
+## Tirion on local model (measured)
+
+TIRION_BUILD_PROVIDER_PROFILE=ollama TIRION_BUILD_BASE_MODEL=qwen2.5:3b tirion --prompt ... bumped left-pad 1.2.0 to 1.3.0 in a throwaway repo (42s, 4 tool calls, 0 USD). The 3B model also reformatted package.json and asked to commit/push; the fixer wrapper must check the diff (it already rejects edits outside package.json/package-lock.json) and never rely on the model to stop.
+
+## Still open
+
+- Orchestrator does not yet call omega-workflow.ts or schedule.ts (both tested alone).
+- omega setup / omega chat with Ollama not run (interactive CLI).

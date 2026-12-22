@@ -11,6 +11,7 @@ import { analyseAll } from './archaeologist.js';
 import { proposeFix } from './fixer.js';
 import { appendSummary, scribeTick } from './scribe.js';
 import { mergeFix, verifyFix } from './verifier.js';
+import { dueTasks, schedulesFor } from './schedule.js';
 import { heartbeat, watch } from './watcher.js';
 
 export interface CrewOptions {
@@ -87,22 +88,23 @@ export async function runCrew(opts: CrewOptions): Promise<{ resumed: boolean; st
   };
 
   const heartbeatMs = (config.heartbeatMinutes * 60_000) / config.replaySpeedup;
-  const scribeMs = (config.scribeMinutes * 60_000) / config.replaySpeedup;
   const t0 = Date.parse(state.t0);
-  let lastScribe = now().getTime();
+  // Recipe 41: Omega decides what is due; the queue file makes each tick run once, also across restarts.
+  const schedules = schedulesFor(config.heartbeatMinutes / config.replaySpeedup, config.scribeMinutes / config.replaySpeedup, state.t0);
+  const queueFile = join(runDir, 'schedule-queue.json');
 
   for (const item of pendingItems(seed.items, state.delivered)) {
     const due = t0 + dueOffsetMs(item, config.replaySpeedup);
     while (now().getTime() < due) {
       await sleep(Math.max(1, Math.min(due - now().getTime(), heartbeatMs)));
-      if (now().getTime() < due) {
+      const dueNow = await dueTasks(queueFile, schedules, now().toISOString());
+      if (dueNow.includes('heartbeat') && now().getTime() < due) {
         heartbeat(ledger, { waitingFor: item.feedItemId });
         log(`watcher heartbeat (waiting for ${item.feedItemId})`);
       }
-      if (now().getTime() - lastScribe >= scribeMs) {
+      if (dueNow.includes('scribe-tick')) {
         scribeTick(ledger, runDir, config, now());
         log('scribe hourly tick');
-        lastScribe = now().getTime();
       }
     }
     await processItem(item);

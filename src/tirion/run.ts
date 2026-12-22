@@ -45,7 +45,9 @@ export const SAFETY_RULES = [
   '- Change only the version pin of the named package in package.json and package-lock.json.',
   '- Never run `npm install` or `npm ci`. If the lockfile must be regenerated, run only `npm install --package-lock-only --ignore-scripts`.',
   '- Do not commit, push, open pull requests or merge. The caller does that.',
-  '- Do not ask questions. If the change is impossible, explain why and exit.',
+  '- Do not ask questions or for confirmation. If the change is impossible, explain why and exit.',
+  '- Keep the file formatting exactly as it is: edit the one value in place, do not re-indent or rewrite the file.',
+  '- Stop right after the edit. Do not offer to commit or push.',
 ].join('\n');
 
 /** Rejects prompts that ask for an install without --ignore-scripts. */

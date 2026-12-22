@@ -4,32 +4,23 @@ Repo: https://github.com/mukul-srv/hour-zero (public). Readiness tool: drafts on
 
 ## Done
 
-- Contracts: `src/contracts/types.ts` and `contracts/*.schema.json`.
-- Ledger: hash chain, clock template, verify (edit, delete, reorder, I1, I4). Tests.
-- State: atomic checkpoint, resume with `resume` entry, torn-tail repair. I1 to I5 tests, including a real SIGKILL test.
-- Replay feed with persisted progress. Watcher dedupes by alias set.
-- Scribe hourly tick, Morning Report (HTML + markdown), CLI (start, replay, verify-ledger, report).
-- Scripts: pull-the-plug (passes I1 to I5), start-unattended and mock-mode (both run, exit 0).
-- Mocks (contract-valid, idempotent): archaeologist, fixer, verifier, tirion/run, sonar/gate.
-- CI (typecheck, lint, tests, pull-the-plug) and SonarQube Cloud scan (org `mukul-srv`, project `mukul-srv_hour-zero`). PR #1 and #2 merged, checks green.
-- Added on branch `live-feeds-and-summary`: `feed/kev.ts`, `feed/osv.ts` (live fetchers, not wired into the CLI), `sonar/api.ts` (real quality-gate read, not yet used by the verifier), `llm/ollama.ts` (optional local model for the Scribe summary via `HZ_LLM_MODEL`).
+- Contracts (`src/contracts/types.ts`, `contracts/*.schema.json`), ledger (hash chain, clock template, verify), state (atomic checkpoint, resume, torn-tail repair).
+- I1 to I5 tests, including a real SIGKILL test; `scripts/pull-the-plug.sh` passes. `start-unattended.sh` and `mock-mode.sh` both run (exit 0).
+- Replay feed with persisted progress; Watcher alias-set dedupe; Scribe hourly tick; Morning Report (HTML + markdown); CLI (start, replay, verify-ledger, report).
+- Teammate modules merged from main: real archaeologist, Tirion wrapper, fixer, verifier with Sonar gate.
+- Live mode: `HZ_MODE=live` now reads CISA KEV, resolves npm packages and aliases via OSV (`src/feed/live.ts`). Unit-tested with mapped records; not run against the network.
+- Sonar real gate read (`src/sonar/api.ts`), optional Ollama summary (`HZ_LLM_MODEL`), tests for each. CI and SonarQube Cloud scan pass on PR #3.
+- Windows test fix: `test/helpers.ts` now uses Git Bash and relative posix paths. Local run: 77 passed, 2 skipped, 0 failed.
+
+## Local model measurements (RTX 4050 Laptop, 6 GB)
+
+- `qwen2.5:7b-instruct`: about 1 token/s. Too slow (spills to CPU).
+- `qwen2.5:3b`: about 52 tokens/s generation, 188 tokens/s prompt eval. Use this one: `HZ_LLM_MODEL=qwen2.5:3b`.
 
 ## Left for future scope
 
-- Real Omega workflow: `src/crew/omega.ts` is a stub; orchestrator is plain TypeScript. Needs a model run through Omega with Ollama (`omega setup`, `omega chat --model ollama:<model>`).
-- Scheduling through recipe 41 (`runDueOmegaDurableTaskSchedules`, `DurableRunWorker`) instead of in-process timers.
-- Wire live mode (`HZ_MODE=live`) to kev.ts and osv.ts.
-- Wire `sonar/api.ts` into the verifier; read the actual quality-gate result.
-- Teammate modules replacing the mocks: lockfile-based archaeologist, Tirion-backed fixer (`tirion --prompt`), real test and gate verifier.
-- Check 24h/72h deadline template against current official guidance.
+- Omega workflow: `src/crew/omega.ts` is still a stub; the orchestrator is plain TypeScript. Needs `omega setup` (Ollama) and `omega chat --model ollama:qwen2.5:3b` with a tool-call task. Not run.
+- Scheduling through recipe 41 (`runDueOmegaDurableTaskSchedules`, `DurableRunWorker`); heartbeat and hourly tick still run in-process.
+- Point Tirion at the local model and bump one dependency in a throwaway repo. Not run.
+- Check the 24h/72h deadline template against current official guidance.
 - Not covered: vendored code, base images, reachability.
-
-## Local model test (user's 15-minute test)
-
-GPU: RTX 4050 Laptop, 6 GB VRAM. An 8B model will partly spill to CPU. Chosen: `qwen2.5:7b-instruct`.
-1. `ollama pull qwen2.5:7b-instruct`, then `ollama run qwen2.5:7b-instruct --verbose`; note tokens per second (below 10 is too slow).
-2. `omega setup` (choose Ollama), then `omega chat --model ollama:qwen2.5:7b-instruct` with a tool-call task.
-3. Point Tirion at the same model and bump one dependency in a throwaway repo.
-Steps 2 and 3 are not run yet.
-
-Model use stays minimal: Scribe summary text and the Fixer's Tirion call only. Dedupe, lockfile parsing, version comparison, ledger and gate check are plain code.

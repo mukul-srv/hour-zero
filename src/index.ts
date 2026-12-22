@@ -6,6 +6,7 @@ import { runCrew } from './crew/orchestrator.js';
 import { writeReport } from './crew/scribe.js';
 import { Ledger } from './ledger/chain.js';
 import { verifyLedger } from './ledger/verify.js';
+import { liveItems } from './feed/live.js';
 import { loadSeed } from './seed.js';
 
 function parseArgs(argv: string[]): { cmd: string; flags: Record<string, string>; rest: string[] } {
@@ -36,12 +37,10 @@ async function main(): Promise<number> {
     case 'replay': {
       const env = { ...process.env, ...(flags['speedup'] === undefined ? {} : { HZ_REPLAY_SPEEDUP: flags['speedup'] }), ...(cmd === 'replay' ? { HZ_MODE: 'replay' } : {}) };
       const config = loadConfig(ROOT, env);
-      if (config.mode === 'live') {
-        console.error('live mode (kev.ts, osv.ts) is not implemented; see docs/OPEN-QUESTIONS.md');
-        return 2;
-      }
+      const seed = loadSeed();
+      if (config.mode === 'live') seed.items = await liveItems();
       const stepDelay = flags['step-delay-ms'] ?? process.env['HZ_STEP_DELAY_MS'];
-      const result = await runCrew({ runDir, runId, config, seed: loadSeed(), ...(stepDelay === undefined ? {} : { stepDelayMs: Number(stepDelay) }), log: (m) => console.log(m) });
+      const result = await runCrew({ runDir, runId, config, seed, ...(stepDelay === undefined ? {} : { stepDelayMs: Number(stepDelay) }), log: (m) => console.log(m) });
       console.log(`${result.resumed ? 'resumed' : 'finished'} run ${runId}: ${runDir}`);
       return verifyLedger(join(runDir, 'ledger.jsonl')).ok ? 0 : 1;
     }

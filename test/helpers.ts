@@ -19,7 +19,9 @@ export function runFast(runDir: string, runId = 'test-run', speedup = FAST): Ret
 /** Builds the sample app git repo (tags v0.9.0, v1.0.0, v1.1.0; branches release/1.0, release/1.1) in a temp dir. */
 export function buildSampleRepo(): string {
   const dir = join(tmp(), 'sample');
-  const r = spawnSync('bash', [join(ROOT, 'scripts/build-sample-repo.sh'), dir], { encoding: 'utf8' });
+  // Relative posix paths: bash on Windows mangles backslash paths.
+  const posix = (p: string): string => p.replace(/\\/g, '/');
+  const r = spawnSync(process.platform === 'win32' ? 'C:\\Program Files\\Git\\bin\\bash.exe' : 'bash', ['scripts/build-sample-repo.sh', posix(dir)], { encoding: 'utf8', cwd: ROOT });
   if (r.status !== 0) throw new Error(`build-sample-repo failed: ${r.stderr}`);
   return dir;
 }

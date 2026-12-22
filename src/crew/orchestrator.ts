@@ -3,6 +3,7 @@ import type { AgentWorkflowCheckpoint } from '@future-agi/omega-core';
 import { join } from 'node:path';
 import type { HzConfig } from '../config.js';
 import type { ExposureReport, FixResult, LedgerEntry } from '../contracts/types.js';
+import { factsFor, omegaFromEnv, runCrewTeam, type OmegaSettings } from './omega.js';
 import { runAdvisory } from './omega-workflow.js';
 import { dueOffsetMs, pendingItems } from '../feed/replay.js';
 import { Ledger, type NewEntry } from '../ledger/chain.js';
@@ -26,6 +27,8 @@ export interface CrewOptions {
   now?: () => Date;
   sleep?: (ms: number) => Promise<void>;
   log?: (message: string) => void;
+  /** Model team that comments on each advisory. Default from HZ_OMEGA_MODEL; null or unset env = off. */
+  omega?: OmegaSettings | null;
 }
 
 const realSleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -54,7 +57,25 @@ export async function runCrew(opts: CrewOptions): Promise<{ resumed: boolean; st
     return written;
   };
 
-  const processItem = async (item: SeedItem): Promise<void> => {
+  // Model reviews run one at a time beside the crew and are only awaited before the final report, so a slow or
+  // dead model never holds back awareness, exposure, fix, gate or merge. Nothing below reads their output.
+  const omega = opts.omega === undefined ? omegaFromEnv() : opts.omega;
+  let reviews = Promise.resolve();
+  const review = (canonicalId: string): void => {
+    if (omega === null || omega === undefined) return;
+    const key = `omega:${canonicalId}`;
+    reviews = reviews
+      .then(async () => {
+        if (ledger.find((e) => e.payload['step'] === key) !== undefined) return;
+        const note = await runCrewTeam(omega, factsFor(ledger.entries(), canonicalId));
+        if (note.status !== 'ok') log(`omega team ${note.status} ${canonicalId}: ${note.error ?? `only ${note.agents.join(', ')} ran`}`);
+        await record(key, { actor: 'orchestrator', type: 'note', advisoryId: canonicalId, payload: { event: 'omega-team', ...note } });
+      })
+      .catch((e: unknown) => log(`omega team not recorded ${canonicalId}: ${e instanceof Error ? e.message : String(e)}`));
+  };
+
+  /** Returns the canonical id it worked on; undefined for a duplicate delivery. */
+  const processItem = async (item: SeedItem): Promise<string | undefined> => {
     const advisory = toAdvisory(item);
     const earlier = ledger.find((e) => e.type === 'awareness' && e.payload['feedItemId'] === item.feedItemId);
     let canonicalId: string;
@@ -99,6 +120,7 @@ export async function runCrew(opts: CrewOptions): Promise<{ resumed: boolean; st
         await record(`merge:${canonicalId}:${exposure.tag}`, { actor: 'verifier', type: 'merge', advisoryId: canonicalId, payload: { tag: exposure.tag, prRef: gate.prRef, mergeAllowed: true, ...merged } });
       }
     }
+    return canonicalId;
   };
 
   const heartbeatMs = (config.heartbeatMinutes * 60_000) / config.replaySpeedup;
@@ -106,6 +128,11 @@ export async function runCrew(opts: CrewOptions): Promise<{ resumed: boolean; st
   // Recipe 41: Omega decides what is due; the queue file makes each tick run once, also across restarts.
   const schedules = schedulesFor(config.heartbeatMinutes / config.replaySpeedup, config.scribeMinutes / config.replaySpeedup, state.t0);
   const queueFile = join(runDir, 'schedule-queue.json');
+
+  // A kill can land after an item was delivered but before its review was written.
+  for (const e of ledger.entries()) {
+    if (e.type === 'awareness' && e.advisoryId !== undefined && state.delivered.includes(String(e.payload['feedItemId']))) review(e.advisoryId);
+  }
 
   for (const item of pendingItems(seed.items, state.delivered)) {
     const due = t0 + dueOffsetMs(item, config.replaySpeedup);
@@ -121,14 +148,16 @@ export async function runCrew(opts: CrewOptions): Promise<{ resumed: boolean; st
         log('scribe hourly tick');
       }
     }
-    await processItem(item);
+    const reviewed = await processItem(item);
     store.update((s) => {
       s.delivered.push(item.feedItemId);
       s.completed.push(`item:${item.feedItemId}`);
       Object.assign(s.aliasIndex, state.aliasIndex);
     });
     state.delivered.push(item.feedItemId);
+    if (reviewed !== undefined) review(reviewed);
   }
+  await reviews;
   const verdict = scribeTick(ledger, runDir, config, now());
   await appendSummary(ledger, runDir, config, now());
   log(`scribe final tick: chain ${verdict.ok ? 'valid' : 'INVALID'}`);

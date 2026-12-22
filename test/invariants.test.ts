@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { LedgerEntry } from '../src/contracts/types.js';
 import { ROOT } from '../src/config.js';
+import { Ledger } from '../src/ledger/chain.js';
 import { verifyLedger } from '../src/ledger/verify.js';
 import { runFast, tmp } from './helpers.js';
 
@@ -49,6 +50,22 @@ describe('invariants on a full replay', () => {
     const dir = tmp();
     await runFast(dir);
     const path = join(dir, 'ledger.jsonl');
+    expect(verifyLedger(path).ok).toBe(true);
+  });
+
+  it('a resumed run acts on the recorded fix and gate: a gate recorded as blocked is not merged later', async () => {
+    const dir = tmp();
+    const path = join(dir, 'ledger.jsonl');
+    const id = 'CVE-2021-21315';
+    const ledger = new Ledger(path, 'test-run');
+    ledger.append({ actor: 'watcher', type: 'awareness', advisoryId: id, payload: { feedItemId: 'replay-03', aliases: [id] } });
+    ledger.append({ actor: 'fixer', type: 'fix', advisoryId: id, payload: { step: `fix:${id}:v1.0.0`, advisoryId: id, tag: 'v1.0.0', branch: 'b', prUrl: 'mock://pull/b', tirionRunId: 'before-kill', diffStat: '', needsHuman: false } });
+    ledger.append({ actor: 'verifier', type: 'gate', advisoryId: id, payload: { step: `gate:${id}:v1.0.0`, tag: 'v1.0.0', prRef: 'mock://pull/b', testsPassed: true, sonarGate: 'NONE', mergeAllowed: false } });
+    await runFast(dir);
+    const mine = read(path).filter((e) => e.advisoryId === id);
+    expect(mine.filter((e) => e.type === 'fix').map((e) => e.payload['tirionRunId'])).toEqual(['before-kill']);
+    expect(mine.filter((e) => e.type === 'gate')).toHaveLength(1);
+    expect(mine.filter((e) => e.type === 'merge')).toHaveLength(0);
     expect(verifyLedger(path).ok).toBe(true);
   });
 

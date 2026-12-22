@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeF
 import type { AgentWorkflowCheckpoint } from '@future-agi/omega-core';
 import { join } from 'node:path';
 import type { HzConfig } from '../config.js';
-import type { ExposureReport, FixResult, LedgerEntry } from '../contracts/types.js';
+import type { ExposureReport, FixResult, GateResult, LedgerEntry } from '../contracts/types.js';
 import { factsFor, omegaFromEnv, runCrewTeam, type OmegaSettings } from './omega.js';
 import { runAdvisory } from './omega-workflow.js';
 import { dueOffsetMs, pendingItems } from '../feed/replay.js';
@@ -108,12 +108,15 @@ export async function runCrew(opts: CrewOptions): Promise<{ resumed: boolean; st
     for (const exposure of exposures) {
       await record(`exposure:${canonicalId}:${exposure.tag}`, { actor: 'archaeologist', type: 'exposure', advisoryId: canonicalId, payload: { ...exposure } });
     }
+    // A resumed run acts on the fix and gate already in the ledger: redoing them could open a second PR, or merge on a
+    // result the ledger does not show.
+    const recorded = <T>(step: string): T | undefined => ledger.find((e) => e.payload['step'] === step)?.payload as T | undefined;
     for (const exposure of exposures) {
       const open = ledger.entries().filter((e) => e.type === 'fix' && e.advisoryId !== canonicalId).map((e) => e.payload as unknown as FixResult);
-      const fix = proposeFix(exposure, advisory.package.name, open);
+      const fix = recorded<FixResult>(`fix:${canonicalId}:${exposure.tag}`) ?? proposeFix(exposure, advisory.package.name, open);
       if (fix === undefined) continue;
       await record(`fix:${canonicalId}:${exposure.tag}`, { actor: 'fixer', type: 'fix', advisoryId: canonicalId, payload: { ...fix } });
-      const gate = await verifyFix(fix, now());
+      const gate = recorded<GateResult>(`gate:${canonicalId}:${exposure.tag}`) ?? (await verifyFix(fix, now()));
       await record(`gate:${canonicalId}:${exposure.tag}`, { actor: 'verifier', type: 'gate', advisoryId: canonicalId, payload: { tag: exposure.tag, ...gate } });
       if (gate.mergeAllowed && ledger.find((e) => e.payload['step'] === `merge:${canonicalId}:${exposure.tag}`) === undefined) {
         const merged = mergeFix(fix, gate);

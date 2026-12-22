@@ -1,7 +1,8 @@
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { HzConfig } from '../config.js';
-import type { FixResult, LedgerEntry } from '../contracts/types.js';
+import type { ExposureReport, FixResult, LedgerEntry } from '../contracts/types.js';
+import { runAdvisory } from './omega-workflow.js';
 import { dueOffsetMs, pendingItems } from '../feed/replay.js';
 import { Ledger, type NewEntry } from '../ledger/chain.js';
 import { toAdvisory, type Seed, type SeedItem } from '../seed.js';
@@ -69,7 +70,14 @@ export async function runCrew(opts: CrewOptions): Promise<{ resumed: boolean; st
       if (result.kind === 'duplicate') return;
       canonicalId = result.canonicalId;
     }
-    const exposures = analyseAll({ ...advisory, canonicalId }, config.tags);
+    // Exposure runs as an Omega workflow (recipe 39): checkpoint written after every superstep.
+    const run = await runAdvisory(item.feedItemId, config.tags, (c) => {
+      const tmpFile = join(runDir, 'workflow-checkpoint.json.tmp');
+      writeFileSync(tmpFile, JSON.stringify({ feedItemId: item.feedItemId, checkpoint: c }));
+      renameSync(tmpFile, join(runDir, 'workflow-checkpoint.json'));
+    });
+    const out = run.output as { exposures?: ExposureReport[] } | null;
+    const exposures = out?.exposures ?? analyseAll({ ...advisory, canonicalId }, config.tags);
     for (const exposure of exposures) {
       await record(`exposure:${canonicalId}:${exposure.tag}`, { actor: 'archaeologist', type: 'exposure', advisoryId: canonicalId, payload: { ...exposure } });
     }

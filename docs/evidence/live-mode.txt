@@ -1,0 +1,59 @@
+Live mode (HZ_MODE=live) against the real CISA KEV feed and OSV API, 2026-12-22, Windows 11, Node v24.22.3.
+No .env loaded, no publishing, no Tirion: HZ_PUBLISH, HZ_TIRION and HZ_SAMPLE_DIR set empty, so exposure is read from
+the fixtures and "mock://" pull requests are the mock pipeline, not real ones. Runs dirs were under %TEMP%.
+
+== Before the fix (commit ca7f57c) ==
+> $env:HZ_MODE='live'; $env:HZ_PUBLISH=''; $env:HZ_TIRION=''; $env:HZ_SAMPLE_DIR=''
+> node --import tsx src/index.ts start --runs-dir $env:TEMP\hz-live-before-20261222171415 --run-id live1
+start run live1 t0=2026-12-22T11:44:32.326Z
+scribe final tick: chain valid
+finished run live1
+exit 0
+Zero advisories, no message. Cause: OSV's CVE-* records carry only git ranges; the npm package is in the GHSA record
+listed as an alias. Lookup failures were also swallowed by the same catch.
+
+== After the fix ==
+> $env:HZ_MODE='live'; $env:HZ_PUBLISH=''; $env:HZ_TIRION=''; $env:HZ_SAMPLE_DIR=''
+> node --import tsx src/index.ts start --runs-dir $env:TEMP\hz-live-20261222171810 --run-id live1
+live: newest 50 of 1861 KEV entries: 2 npm, 11 not npm, 37 not in OSV, 0 failed
+live: CVE-2025-29927 next
+live: CVE-2026-140097 vite
+start run live1 t0=2026-12-22T11:48:50.869Z
+watcher new CVE-2025-29927 (CVE-2025-29927)
+archaeologist exposure exposure:CVE-2025-29927:v0.9.0
+archaeologist exposure exposure:CVE-2025-29927:v1.0.0
+archaeologist exposure exposure:CVE-2025-29927:v1.1.0
+watcher new CVE-2026-140097 (CVE-2026-140097)
+archaeologist exposure exposure:CVE-2026-140097:v0.9.0
+archaeologist exposure exposure:CVE-2026-140097:v1.0.0
+archaeologist exposure exposure:CVE-2026-140097:v1.1.0
+fixer fix fix:CVE-2026-140097:v1.0.0
+verifier gate gate:CVE-2026-140097:v1.0.0
+fixer fix fix:CVE-2026-140097:v1.1.0
+verifier gate gate:CVE-2026-140097:v1.1.0
+verifier merge merge:CVE-2026-140097:v1.1.0
+scribe final tick: chain valid
+finished run live1
+(stderr: Omega warning OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT)
+start exit 0 after 41s
+
+> node --import tsx src/index.ts verify-ledger $env:TEMP\hz-live-20261222171810\live1\ledger.jsonl
+ledger OK: 15 entries
+verify-ledger exit 0
+
+Exposure recorded in that ledger (fixtures):
+  CVE-2025-29927 (next)  v0.9.0 not-exposed, v1.0.0 not-exposed, v1.1.0 not-exposed
+  CVE-2026-140097 (vite) v0.9.0 exposed 4.5.0, v1.0.0 exposed 5.4.10, v1.1.0 exposed 6.2.3
+  Vite summary in the ledger ends "(also affects vite-plus; not analysed)".
+
+== Network failure (dead proxy stands in for an outage) ==
+> $env:NODE_USE_ENV_PROXY='1'; $env:HTTPS_PROXY='http://127.0.0.1:1'   (other variables as above)
+> node --import tsx src/index.ts start --runs-dir $env:TEMP\hz-live-offline-<stamp> --run-id off1
+live: FAILED KEV fetch failed: fetch failed: ECONNREFUSED
+start exit 1
+ledger exists: False
+
+== Limits ==
+- Only the newest 50 KEV entries are looked up (about 1 KEV request, 50 CVE requests, plus one per GHSA alias tried).
+- "not in OSV" means OSV answered 404 for the CVE id. A GHSA record that OSV does not link from a CVE record is missed.
+- One package per advisory: a package installed in a configured tag is preferred; the others are named, not analysed.

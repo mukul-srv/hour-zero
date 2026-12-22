@@ -1,5 +1,7 @@
 # Hour Zero: status and future scope
 
+> SUPERSEDED by `docs/PROJECT-LOG.md` and `docs/PROGRESS.md`. Kept for history; some claims below (stubs, mocks) are out of date.
+
 Repo: https://github.com/mukul-srv/hour-zero (public). Readiness tool: drafts only, no regulator filings, no compliance claims.
 
 ## Done

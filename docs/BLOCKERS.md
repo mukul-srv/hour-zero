@@ -16,6 +16,10 @@ Steps:
 3. Import `hour-zero-sample-app` as a project, note its key, set `SONAR_SAMPLE_PROJECT_KEY` in `.env`.
 4. Add the repo secret `SONAR_TOKEN` to hour-zero-sample-app and an analysis workflow.
 
+## B5. Sample app has no SonarQube workflow or project
+PRs on hour-zero-sample-app get no gate, so the Verifier reads NONE (gate unavailable, merge blocked).
+Steps: import hour-zero-sample-app in SonarQube Cloud; add repo secret SONAR_TOKEN to it; add a sonar workflow; set SONAR_SAMPLE_PROJECT_KEY in the local env file.
+
 ## B3. GROQ_API_KEY missing
 Effect: Fixer rung 4 (Groq) is skipped. Optional. Set `GROQ_API_KEY` in `.env` to enable it.
 

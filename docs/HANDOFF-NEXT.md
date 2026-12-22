@@ -51,7 +51,7 @@ Do not run `npm ci` or `npm install` on tag `v0.9.0`. The scripts never do; the 
 
 ### 2. Measure the Sonar wait (10 min)
 
-Open one fix PR by hand on the sample app and time how long until SonarQube Cloud shows a gate for its head commit. Set `HZ_SONAR_WAIT_MS` a bit above that (default polls are in `src/sonar/gate.ts`). The Verifier only trusts a gate for the exact commit it tested, so a too-short wait means "NONE" and no merge (safe, but nothing merges).
+Open one fix PR by hand on the sample app and time how long until SonarQube Cloud shows a gate for its head commit. Set `HZ_SONAR_WAIT_MS` a bit above that. The default is 0: the gate is read once, with no wait. Poll interval is `HZ_SONAR_POLL_MS` (default 30 s). The Verifier only trusts a gate for the exact commit it tested, so a too-short wait means "NONE" and no merge (safe, but nothing merges).
 
 ### 3. Real Tirion (optional)
 
@@ -73,7 +73,7 @@ Not done yet. `runs/unattended-demo/` is a 2-second compressed run, not the 6 h 
 2. `git tag unattended-run-1 && git push --tags`
 3. `scripts/start-unattended.sh`
 4. Do not touch it. If it dies, the restart logic must bring it back; note the time.
-5. After at least 6 h 40 min: `node dist/index.js verify-ledger` prints OK. Commit `runs/<runId>/` and push.
+5. After at least 6 h 40 min: `npm run build && node dist/index.js verify-ledger` prints OK. Commit `runs/<runId>/` and push.
 
 Record the pull-the-plug test separately (`bash scripts/pull-the-plug.sh`), outside that window.
 

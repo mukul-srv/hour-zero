@@ -21,6 +21,7 @@ export function keepAwake(): ChildProcess | undefined {
   };
   const runsDir = resolve(arg('runs-dir', process.env['HZ_RUNS_DIR'] ?? 'runs'));
   const runId = arg('run-id', process.env['RUN_ID'] ?? `run-${new Date().toISOString().replace(/[-:.]/g, '').slice(0, 15)}Z`);
-  keepAwake();
+  // unref: the helper waits for this process to end, so it must not keep it alive.
+  keepAwake()?.unref();
   process.exitCode = await supervise({ runsDir, runId, runDir: join(runsDir, runId), log: (m) => console.log(m) });
 }

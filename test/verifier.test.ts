@@ -81,6 +81,17 @@ describe('sonar gate', () => {
     expect(delays.slice(0, 3)).toEqual([1, 2, 4]);
   });
 
+  it.each(['abc', '-5', '', 'Infinity'])('an invalid wait or poll value (%s) falls back to the default and ends as NONE', async (bad) => {
+    const fetchImpl = (async () => new Response('{}', { status: 200 })) as typeof fetch;
+    let sleeps = 0;
+    const sleep = async (): Promise<void> => {
+      if (++sleeps > 3) throw new Error('polling never ends');
+    };
+    const env = { ...sonarEnv('http://x'), HZ_SONAR_WAIT_MS: bad, HZ_SONAR_POLL_MS: bad };
+    expect(await readQualityGate(PR, { env, fetchImpl, sleep })).toBe('NONE');
+    expect(sleeps).toBe(0);
+  });
+
   it('polls while the analysis is missing, up to HZ_SONAR_WAIT_MS', async () => {
     let calls = 0;
     const fetchImpl = (async () => {

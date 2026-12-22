@@ -1,0 +1,30 @@
+Restart drill, 2026-12-22, Windows 11, Node v24.22.3. A SHORT drill: about a minute of real time, replay speedup 1000. It is not a long run.
+Command: node scripts/restart-drill.mjs   (defaults: --speedup 1000 --step-delay-ms 1000 --kill-after-s 0)
+Real supervisor (src/unattended.ts), mock mode, temp runs dir, only the crew child hard-killed (found by parent pid).
+Scope: 'none recorded twice' covers ledger step keys; work in the unfinished item is recomputed after a restart.
+
+2026-12-22T12:56:44.476Z [drill] run drill-20261222T125644Z in C:\Users\Paradox\AppData\Local\Temp\hz-drill-d3FYQk; speedup 1000, step delay 1000 ms, kill after >= 0 s, timeout 624 s
+2026-12-22T12:57:03.957Z [drill] supervisor pid 21120: hard-killed crew child pid 31216 after 19.5 s
+2026-12-22T12:57:04.422Z [drill] ledger at kill: 13 entries, 7 of 10 feed items without an awareness entry
+2026-12-22T12:57:09.577Z [drill] supervisor restarted the crew: pid 27508, same run id drill-20261222T125644Z
+2026-12-22T12:57:51.887Z [drill] ok exactly one restart, supervisor exit 0
+2026-12-22T12:57:51.888Z [drill] ok one run directory, all 54 entries carry run id drill-20261222T125644Z
+2026-12-22T12:57:51.888Z [drill] ok one resume entry
+2026-12-22T12:57:51.888Z [drill] ok the 13 entries written before the kill are unchanged
+2026-12-22T12:57:51.888Z [drill] ok 51 step keys, none recorded twice
+2026-12-22T12:57:51.888Z [drill] ok one awareness entry per advisory (9 of 9)
+ok I1: 9 awareness entries, 3 saved from before the kill are byte-identical
+ok I2: clock start unchanged
+ok I3: resume entry appended, chain valid
+ok I4: every merge written by verifier with mergeAllowed
+ok I5: verify-ledger rejects an edited ledger
+2026-12-22T12:57:59.693Z [drill] ok assert-invariants.mjs
+ledger OK: 54 entries
+2026-12-22T12:58:03.555Z [drill] ok verify-ledger
+2026-12-22T12:56:44.883Z supervisor: start crew (attempt 1)
+2026-12-22T12:57:03.972Z supervisor: crew exited code=1 after 19s
+2026-12-22T12:57:08.979Z supervisor: start crew (attempt 2)
+2026-12-22T12:57:51.683Z supervisor: crew exited code=0 after 43s
+2026-12-22T12:58:03.556Z [drill] PASS in 79.1 s real time (C:\Users\Paradox\AppData\Local\Temp\hz-drill-d3FYQk\drill-20261222T125644Z)
+
+exit 0

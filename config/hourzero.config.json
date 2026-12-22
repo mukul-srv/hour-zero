@@ -7,10 +7,21 @@
   "heartbeatMinutes": 10,
   "scribeMinutes": 60,
   "clockTemplate": {
-    "_note": "TEMPLATE ONLY. Verify against current guidance before relying on these numbers.",
+    "_note": "TEMPLATE ONLY, not legal advice. Check current guidance before relying on these numbers.",
+    "source": [
+      "Regulation (EU) 2024/2847 (Cyber Resilience Act), Article 14(2): https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32024R2847 (article text not fetched by the check: EUR-Lex returned an empty page)",
+      "https://digital-strategy.ec.europa.eu/en/policies/cra-reporting (fetched; states 24 h, 72 h and 14 days)"
+    ],
+    "checkedOn": "2026-12-22",
+    "notes": [
+      "Applies from 11 September 2026. Covers actively exploited vulnerabilities in products with digital elements that are in scope. Severe incidents have different final-report timing and are not modelled.",
+      "Final report: no later than 14 days after a corrective or mitigating measure is available. This clock does not start at awareness, so it is not a deadline below.",
+      "Awareness is a human and legal judgement. The awareness time recorded here is when the crew saw the advisory.",
+      "A human decides what to file and files it. Nothing is submitted by this tool."
+    ],
     "deadlines": [
-      { "id": "early-warning", "label": "Early warning (template)", "hours": 24 },
-      { "id": "notification", "label": "Notification (template)", "hours": 72 }
+      { "id": "early-warning", "label": "Early warning, CRA Art. 14(2) (template)", "hours": 24 },
+      { "id": "notification", "label": "Vulnerability notification, CRA Art. 14(2) (template)", "hours": 72 }
     ]
   }
 }

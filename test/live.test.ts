@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchKev } from '../src/feed/kev.js';
 import { fetchOsv } from '../src/feed/osv.js';
 import { summarise } from '../src/llm/ollama.js';
-import { fetchQualityGate } from '../src/sonar/api.js';
 
 const reply = (body: unknown, ok = true): Response => ({ ok, status: ok ? 200 : 500, json: () => Promise.resolve(body) }) as Response;
 const mockFetch = (r: Response | Error): void => {
@@ -41,22 +40,5 @@ describe('summarise', () => {
     expect(await summarise('p', 'fb', env)).toBe('fb');
     mockFetch(new Error('down'));
     expect(await summarise('p', 'fb', env)).toBe('fb');
-  });
-});
-
-describe('fetchQualityGate', () => {
-  it('is NONE without a token', async () => {
-    expect(await fetchQualityGate('k', undefined, {})).toBe('NONE');
-  });
-  it('maps OK, ERROR, other and HTTP failure', async () => {
-    const env = { SONAR_TOKEN: 't' };
-    mockFetch(reply({ projectStatus: { status: 'OK' } }));
-    expect(await fetchQualityGate('k', '1', env)).toBe('OK');
-    mockFetch(reply({ projectStatus: { status: 'ERROR' } }));
-    expect(await fetchQualityGate('k', undefined, env)).toBe('ERROR');
-    mockFetch(reply({ projectStatus: { status: 'WARN' } }));
-    expect(await fetchQualityGate('k', undefined, env)).toBe('NONE');
-    mockFetch(reply({}, false));
-    expect(await fetchQualityGate('k', undefined, env)).toBe('NONE');
   });
 });

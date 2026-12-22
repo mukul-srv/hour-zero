@@ -1,4 +1,5 @@
-import { appendFileSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import type { AgentWorkflowCheckpoint } from '@future-agi/omega-core';
 import { join } from 'node:path';
 import type { HzConfig } from '../config.js';
 import type { ExposureReport, FixResult, LedgerEntry } from '../contracts/types.js';
@@ -71,11 +72,16 @@ export async function runCrew(opts: CrewOptions): Promise<{ resumed: boolean; st
       canonicalId = result.canonicalId;
     }
     // Exposure runs as an Omega workflow (recipe 39): checkpoint written after every superstep.
-    const run = await runAdvisory(item.feedItemId, config.tags, (c) => {
-      const tmpFile = join(runDir, 'workflow-checkpoint.json.tmp');
+    // After a restart mid-item the saved checkpoint resumes the workflow instead of starting it again.
+    const cpFile = join(runDir, 'workflow-checkpoint.json');
+    const saved = existsSync(cpFile) ? (JSON.parse(readFileSync(cpFile, 'utf8')) as { feedItemId?: string; checkpoint?: AgentWorkflowCheckpoint }) : undefined;
+    const resumeFrom = saved?.feedItemId === item.feedItemId ? saved.checkpoint : undefined;
+    const save = (c: AgentWorkflowCheckpoint): void => {
+      const tmpFile = `${cpFile}.tmp`;
       writeFileSync(tmpFile, JSON.stringify({ feedItemId: item.feedItemId, checkpoint: c }));
-      renameSync(tmpFile, join(runDir, 'workflow-checkpoint.json'));
-    });
+      renameSync(tmpFile, cpFile);
+    };
+    const run = await runAdvisory(item.feedItemId, config.tags, save, resumeFrom, { ...advisory, canonicalId });
     const out = run.output as { exposures?: ExposureReport[] } | null;
     const exposures = out?.exposures ?? analyseAll({ ...advisory, canonicalId }, config.tags);
     for (const exposure of exposures) {

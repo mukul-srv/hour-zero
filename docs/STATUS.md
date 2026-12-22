@@ -9,7 +9,7 @@ Repo: https://github.com/mukul-srv/hour-zero (public). Readiness tool: drafts on
 - Replay feed with persisted progress; Watcher alias-set dedupe; Scribe hourly tick; Morning Report (HTML + markdown); CLI (start, replay, verify-ledger, report).
 - Teammate modules merged from main: real archaeologist, Tirion wrapper, fixer, verifier with Sonar gate.
 - Live mode: `HZ_MODE=live` now reads CISA KEV, resolves npm packages and aliases via OSV (`src/feed/live.ts`). Unit-tested with mapped records; not run against the network.
-- Sonar real gate read (`src/sonar/api.ts`), optional Ollama summary (`HZ_LLM_MODEL`), tests for each. CI and SonarQube Cloud scan pass on PR #3.
+- Sonar real gate read (`src/sonar/gate.ts`; the duplicate `src/sonar/api.ts` was removed), optional Ollama summary (`HZ_LLM_MODEL`), tests for each. CI and SonarQube Cloud scan pass on PR #3.
 - Windows test fix: `test/helpers.ts` now uses Git Bash and relative posix paths. Local run: 77 passed, 2 skipped, 0 failed.
 
 ## Local model measurements (RTX 4050 Laptop, 6 GB)
@@ -31,5 +31,5 @@ TIRION_BUILD_PROVIDER_PROFILE=ollama TIRION_BUILD_BASE_MODEL=qwen2.5:3b tirion -
 
 ## Still open
 
-- Orchestrator does not yet call omega-workflow.ts or schedule.ts (both tested alone).
+- Orchestrator calls omega-workflow.ts per advisory (passes the advisory and canonical id, resumes from `workflow-checkpoint.json` after a restart) and schedule.ts for heartbeat and Scribe ticks (last run time kept in `schedule-queue.json`, so each interval fires every time, not once).
 - omega setup / omega chat with Ollama not run (interactive CLI).

@@ -51,7 +51,7 @@ describe('fixer (real git, mock Tirion)', () => {
     const first = proposeFix(v100, 'systeminformation', [], opts)!;
     const n = commits(first.branch);
     const second = proposeFix(v100, 'systeminformation', [], opts)!;
-    expect(second).toEqual(first);
+    expect({ ...second, how: undefined }).toEqual({ ...first, how: undefined }); // reuse path does not know the rung
     expect(commits(first.branch)).toBe(n);
   });
 
@@ -105,6 +105,63 @@ describe('fixer (real git, mock Tirion)', () => {
     const fix = proposeFix(v100, 'systeminformation', [], opts)!;
     expect(fix.needsHuman).toBe(false);
     expect(pin(fix.branch, 'systeminformation')).toBe('5.3.1');
+  });
+});
+
+describe('fixer ladder (real mode, fake binaries)', () => {
+  const pinScript = "var fs = require('fs'); var p = JSON.parse(fs.readFileSync('package.json','utf8')); p.dependencies.systeminformation = '5.3.1'; fs.writeFileSync('package.json', JSON.stringify(p, null, 2) + '\\n');";
+  const script = (name: string, body: string): string => {
+    const f = join(tmp(), name);
+    writeFileSync(f, body);
+    return f;
+  };
+
+  it('rung 2: a failed first attempt is retried once with the same prompt', () => {
+    const { opts, exposures, pin } = setup();
+    const flag = join(tmp(), 'flag').replace(/\\/g, '/');
+    const fake = script('flaky.cjs', `var fs = require('fs'); if (!fs.existsSync('${flag}')) { fs.writeFileSync('${flag}', '1'); process.exit(2); } ${pinScript}`);
+    const fix = proposeFix(exposures('CVE-2021-21315')[1]!, 'systeminformation', [], { ...opts, env: { HZ_TIRION: 'real' }, tirion: { bin: process.execPath, prefixArgs: [fake] } })!;
+    expect(fix).toMatchObject({ how: 'tirion-retry', needsHuman: false });
+    expect(pin(fix.branch, 'systeminformation')).toBe('5.3.1');
+  });
+
+  it('rung 5: deterministic fallback after tirion fails twice, flagged for a human', () => {
+    const { opts, exposures, pin } = setup();
+    const bad = script('bad.cjs', 'process.exit(3);');
+    const npm = script('npm.cjs', pinScript);
+    const fix = proposeFix(exposures('CVE-2021-21315')[1]!, 'systeminformation', [], {
+      ...opts,
+      env: { HZ_TIRION: 'real' },
+      tirion: { bin: process.execPath, prefixArgs: [bad] },
+      npm: { bin: process.execPath, prefixArgs: [npm] },
+    })!;
+    expect(fix).toMatchObject({ how: 'deterministic-fallback', needsHuman: true, reason: 'deterministic fallback used' });
+    expect(pin(fix.branch, 'systeminformation')).toBe('5.3.1');
+  });
+
+  it('rung 4: groq rung runs when GROQ_API_KEY is set and logs a token estimate', () => {
+    const { opts, exposures } = setup();
+    const flag = join(tmp(), 'gflag').replace(/\\/g, '/');
+    const fake = script('groq.cjs', `var fs = require('fs'); if (process.env.HZ_TIRION_PROVIDER !== 'groq') process.exit(2); console.log('RESULT: done'); ${pinScript}`);
+    void flag;
+    const fix = proposeFix(exposures('CVE-2021-21315')[1]!, 'systeminformation', [], { ...opts, env: { HZ_TIRION: 'real', GROQ_API_KEY: 'x' }, tirion: { bin: process.execPath, prefixArgs: [fake] } })!;
+    expect(fix.how).toBe('tirion-groq');
+    expect(fix.tokenSpend).toBeGreaterThan(0);
+  });
+
+  it('all rungs fail: no commit, needsHuman with every rung listed', () => {
+    const { repo, opts, exposures, commits } = setup();
+    const bad = script('bad2.cjs', 'process.exit(3);');
+    const fix = proposeFix(exposures('CVE-2021-21315')[1]!, 'systeminformation', [], {
+      ...opts,
+      env: { HZ_TIRION: 'real' },
+      tirion: { bin: process.execPath, prefixArgs: [bad] },
+      npm: { bin: process.execPath, prefixArgs: [bad] },
+    })!;
+    expect(fix.needsHuman).toBe(true);
+    expect(fix.reason).toMatch(/rung 1 tirion.*rung 2 tirion-retry.*rung 3 deterministic-fallback/);
+    expect(commits(fix.branch)).toBe(commits('release/1.0'));
+    expect(git(repo, ['status', '--porcelain'])).toBe('');
   });
 });
 

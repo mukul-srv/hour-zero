@@ -66,6 +66,8 @@ export interface FixResult {
   needsHuman: boolean;
   reason?: string; // e.g. major bump, no backport
   supersedes?: string; // id of an older open fix this one replaces
+  how?: string; // Fixer ladder rung that produced the edit: tirion | tirion-retry | tirion-7b | tirion-groq | deterministic-fallback | mock
+  tokenSpend?: number; // rough token estimate of a Groq rung
 }
 
 export interface GateResult {

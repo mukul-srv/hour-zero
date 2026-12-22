@@ -8,7 +8,7 @@ import { ROOT } from '../config.js';
 import type { ExposureReport, FixResult } from '../contracts/types.js';
 import { cmd, git, gitOk, releaseBranchFor } from '../sample/git.js';
 import { cmpVersion } from '../sample/semver.js';
-import { changedFiles, gitDiffStat, runTirion, type TirionOptions } from '../tirion/run.js';
+import { changedFiles, gitDiffStat, runTirion, type TirionOptions, type TirionRequest } from '../tirion/run.js';
 
 export const branchFor = (pkg: string, tag: string): string => `hz/fix-${pkg.replace(/[^a-z0-9]+/gi, '-')}-${tag}`;
 
@@ -21,6 +21,8 @@ export interface FixerOptions {
   /** Where worktrees go. Default HZ_WORK_DIR or <repo>/work. */
   workDir?: string;
   tirion?: TirionOptions;
+  /** npm used by the deterministic fallback rung. Default `npm`. */
+  npm?: { bin: string; prefixArgs?: string[] };
 }
 
 const TRAILER = 'Tirion-Run';
@@ -103,7 +105,7 @@ export function proposeFix(exposure: ExposureReport, pkgName: string, openFixes:
   const supersedes = supersedesFor(branch, exposure.advisoryId, openFixes);
   const base = { advisoryId: exposure.advisoryId, tag: exposure.tag, branch, ...(supersedes === undefined ? {} : { supersedes }) };
   const prompt = promptFor(pkgName, exposure);
-  const result = (fields: { prUrl?: string; tirionRunId: string; diffStat: string }, extra: string[] = []): FixResult => {
+  const result = (fields: { prUrl?: string; tirionRunId: string; diffStat: string; how?: string; tokenSpend?: number }, extra: string[] = []): FixResult => {
     const all = [...reasons, ...extra];
     return { ...base, ...fields, needsHuman: all.length > 0, ...(all.length > 0 ? { reason: all.join(', ') } : {}) };
   };
@@ -136,26 +138,79 @@ export function proposeFix(exposure: ExposureReport, pkgName: string, openFixes:
     return result({ ...maybePublish(), tirionRunId: runIdOn(repo, branch) ?? 'unknown', diffStat: diffVsBase() });
   }
 
-  const run = runTirion({ advisoryId: exposure.advisoryId, tag: exposure.tag, branch, prompt, cwd: tree, edit: { name: pkgName, version: target } }, { ...opts.tirion, env });
-  const changed = changedFiles(tree);
-  const unexpected = changed.filter((f) => !ALLOWED_FILES.includes(f));
-  const after = readJson(join(tree, 'package.json')) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
-  const newPin = after.dependencies?.[pkgName] ?? after.devDependencies?.[pkgName];
-  const failure =
-    run.exitCode !== 0 ? `tirion exit ${run.exitCode}${run.timedOut ? ' (timeout)' : ''}`
-    : unexpected.length > 0 ? `tirion changed files outside the pin: ${unexpected.join(', ')}`
-    : changed.length === 0 ? 'tirion made no change'
-    : newPin !== target ? `tirion pinned ${pkgName}@${newPin ?? 'missing'}, expected ${target}`
-    : undefined;
-  if (failure !== undefined) {
-    const diffStat = gitDiffStat(tree);
+  const resetTree = (): void => {
     git(tree, ['reset', '-q', '--hard']);
     git(tree, ['clean', '-q', '-fd']);
-    return result({ tirionRunId: run.tirionRunId, diffStat }, [failure]);
+  };
+  // Diff guard: only the pin files may change, and package.json must hold the target. Code, not the model, decides.
+  const judge = (exit: number, timedOut: boolean): string | undefined => {
+    const changed = changedFiles(tree);
+    const unexpected = changed.filter((f) => !ALLOWED_FILES.includes(f));
+    const after = readJson(join(tree, 'package.json')) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+    const newPin = after.dependencies?.[pkgName] ?? after.devDependencies?.[pkgName];
+    return exit !== 0 ? `tirion exit ${exit}${timedOut ? ' (timeout)' : ''}`
+      : unexpected.length > 0 ? `tirion changed files outside the pin: ${unexpected.join(', ')}`
+      : changed.length === 0 ? 'tirion made no change'
+      : newPin !== target ? `tirion pinned ${pkgName}@${newPin ?? 'missing'}, expected ${target}`
+      : undefined;
+  };
+  const request = { advisoryId: exposure.advisoryId, tag: exposure.tag, branch, cwd: tree, edit: { name: pkgName, version: target } };
+  const attempts = ladder(pkgName, target, env, opts);
+  const failures: string[] = [];
+  let lastDiffStat = '';
+  let lastRunId = 'none';
+  for (const [i, a] of attempts.entries()) {
+    const run = a.run(request, tree, exposure);
+    lastRunId = run.tirionRunId;
+    const failure = judge(run.exitCode, run.timedOut);
+    if (failure === undefined) {
+      git(tree, ['add', '--', ...ALLOWED_FILES]);
+      git(tree, ['-c', 'user.name=hour-zero-fixer', '-c', 'user.email=fixer@hour-zero.invalid', 'commit', '-q', '-m', `${title}\n\n${exposure.advisoryId}\n\n${TRAILER}: ${run.tirionRunId}`]);
+      const spend = a.how === 'tirion-groq' ? { tokenSpend: Math.ceil((a.promptChars + run.stdout.length) / 4) } : {};
+      return result({ ...maybePublish(), tirionRunId: run.tirionRunId, diffStat: diffVsBase(), how: a.how, ...spend }, failures.length > 0 && a.how === 'deterministic-fallback' ? ['deterministic fallback used'] : []);
+    }
+    failures.push(`rung ${i + 1} ${a.how}: ${failure}`);
+    lastDiffStat = gitDiffStat(tree);
+    resetTree();
   }
-  git(tree, ['add', '--', ...ALLOWED_FILES]);
-  git(tree, ['-c', 'user.name=hour-zero-fixer', '-c', 'user.email=fixer@hour-zero.invalid', 'commit', '-q', '-m', `${title}\n\n${exposure.advisoryId}\n\n${TRAILER}: ${run.tirionRunId}`]);
-  return result({ ...maybePublish(), tirionRunId: run.tirionRunId, diffStat: diffVsBase() });
+  return result({ tirionRunId: lastRunId, diffStat: lastDiffStat }, [failures.join('; ')]);
+}
+
+interface Attempt {
+  how: string;
+  promptChars: number;
+  run: (request: Omit<TirionRequest, 'prompt'>, tree: string, exposure: ExposureReport) => { tirionRunId: string; exitCode: number; timedOut: boolean; stdout: string };
+}
+
+export const exactPrompt = (pkgName: string, version: string): string =>
+  `Run exactly this command in the current directory and nothing else: npm install ${pkgName}@${version} --package-lock-only --ignore-scripts. Do not edit any file by hand. Do not commit. Print RESULT: done.`;
+
+/** Fixer ladder. Mock mode = one mock rung. Real mode = rungs 1-5 (3 and 4 only when their conditions hold). */
+function ladder(pkgName: string, target: string, env: NodeJS.ProcessEnv, opts: FixerOptions): Attempt[] {
+  if (env['HZ_TIRION'] !== 'real') {
+    return [{ how: 'mock', promptChars: 0, run: (r, _t, exposure) => runTirion({ ...r, prompt: promptFor(pkgName, exposure) }, { ...opts.tirion, env }) }];
+  }
+  const prompt = exactPrompt(pkgName, target);
+  const tirion = (how: string, over: NodeJS.ProcessEnv = {}): Attempt => ({
+    how,
+    promptChars: prompt.length,
+    run: (r) => runTirion({ ...r, prompt, exact: true }, { ...opts.tirion, env: { ...env, ...over } }),
+  });
+  const rungs = [tirion('tirion'), tirion('tirion-retry')];
+  const ctx = Number(env['OLLAMA_CONTEXT_LENGTH'] ?? 0);
+  // Rung 3: only with a capped context AND a measured speed (HZ_FIXER_7B_TPS, set by the operator after measuring).
+  if (ctx >= 4096 && ctx <= 8192 && Number(env['HZ_FIXER_7B_TPS'] ?? 0) >= 8) rungs.push(tirion('tirion-7b', { HZ_TIRION_MODEL: 'qwen2.5:7b-instruct' }));
+  if ((env['GROQ_API_KEY'] ?? '') !== '') rungs.push(tirion('tirion-groq', { HZ_TIRION_PROVIDER: 'groq', HZ_TIRION_MODEL: 'openai/gpt-oss-120b' }));
+  rungs.push({
+    how: 'deterministic-fallback',
+    promptChars: 0,
+    run: (_r, tree) => {
+      const npm = opts.npm ?? { bin: 'npm' };
+      const res = cmd(npm.bin, [...(npm.prefixArgs ?? []), 'install', `${pkgName}@${target}`, '--package-lock-only', '--ignore-scripts'], tree, 300_000, env, opts.npm === undefined && process.platform === 'win32');
+      return { tirionRunId: 'deterministic-fallback', exitCode: res.ok ? 0 : 1, timedOut: false, stdout: res.stdout };
+    },
+  });
+  return rungs;
 }
 
 function readJson(path: string): unknown {

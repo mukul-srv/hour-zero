@@ -183,7 +183,7 @@ interface Attempt {
 }
 
 export const exactPrompt = (pkgName: string, version: string): string =>
-  `Run exactly this command in the current directory and nothing else: npm install ${pkgName}@${version} --package-lock-only --ignore-scripts. Do not edit any file by hand. Do not commit. Print RESULT: done.`;
+  `Run exactly this command in the current directory and nothing else: npm install ${pkgName}@${version} --save-exact --package-lock-only --ignore-scripts. Do not edit any file by hand. Do not commit. Print RESULT: done.`;
 
 /** Fixer ladder. Mock mode = one mock rung. Real mode = rungs 1-5 (3 and 4 only when their conditions hold). */
 function ladder(pkgName: string, target: string, env: NodeJS.ProcessEnv, opts: FixerOptions): Attempt[] {
@@ -206,7 +206,7 @@ function ladder(pkgName: string, target: string, env: NodeJS.ProcessEnv, opts: F
     promptChars: 0,
     run: (_r, tree) => {
       const npm = opts.npm ?? { bin: 'npm' };
-      const res = cmd(npm.bin, [...(npm.prefixArgs ?? []), 'install', `${pkgName}@${target}`, '--package-lock-only', '--ignore-scripts'], tree, 300_000, env, opts.npm === undefined && process.platform === 'win32');
+      const res = cmd(npm.bin, [...(npm.prefixArgs ?? []), 'install', `${pkgName}@${target}`, '--save-exact', '--package-lock-only', '--ignore-scripts'], tree, 300_000, env, opts.npm === undefined && process.platform === 'win32');
       return { tirionRunId: 'deterministic-fallback', exitCode: res.ok ? 0 : 1, timedOut: false, stdout: res.stdout };
     },
   });

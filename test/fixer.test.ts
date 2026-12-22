@@ -84,6 +84,7 @@ describe('fixer (real git, mock Tirion)', () => {
       ...opts,
       env: { HZ_TIRION: 'real' },
       tirion: { bin: process.execPath, prefixArgs: [fake] },
+      npm: { bin: process.execPath, prefixArgs: [fake] },
     })!;
     expect(fix.needsHuman).toBe(true);
     expect(fix.reason).toMatch(/outside the pin: evil.js/);
@@ -96,7 +97,7 @@ describe('fixer (real git, mock Tirion)', () => {
     const v100 = exposures('CVE-2021-21315')[1]!;
     const fake = join(tmp(), 'crash-tirion.mjs');
     writeFileSync(fake, "import { writeFileSync } from 'node:fs'; writeFileSync('package.json', 'half-written'); process.exit(137);\n");
-    const crashed = proposeFix(v100, 'systeminformation', [], { ...opts, env: { HZ_TIRION: 'real' }, tirion: { bin: process.execPath, prefixArgs: [fake] } })!;
+    const crashed = proposeFix(v100, 'systeminformation', [], { ...opts, env: { HZ_TIRION: 'real' }, tirion: { bin: process.execPath, prefixArgs: [fake] }, npm: { bin: process.execPath, prefixArgs: [fake] } })!;
     expect(crashed.reason).toMatch(/tirion exit 137/);
     // Simulate kill -9 between Tirion's write and the Fixer's cleanup: leave the worktree dirty.
     const tree = join(opts.workDir!, 'hz_fix-systeminformation-v1.0.0');

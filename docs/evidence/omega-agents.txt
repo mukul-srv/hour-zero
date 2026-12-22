@@ -84,3 +84,15 @@ CVE-2025-11953  status=ok  agents=watcher>archaeologist>fixer>verifier>scribe  h
     fixer: none is listed
     verifier: none is listed in the fixer's response
     scribe: No fix has been identified for CVE-2025-11953 in any of the supported versions.
+
+== model-chosen handoffs on qwen2.5:7b-instruct (HZ_OMEGA_MODEL=qwen2.5:7b-instruct HZ_OMEGA_HANDOFF=model HZ_OMEGA_TIMEOUT_MS=300000) ==
+One run, mock-mode crew. Better than the 3B, still not reliable: 2 of 9 advisories reached all five agents, 5 stopped at the fixer, 2 at the watcher.
+CVE-2020-11023  status=incomplete  handoffs=watcher>archaeologist archaeologist>fixer  ms=37257  tokens_in/out=5366/98
+CVE-2025-29927  status=incomplete  handoffs=watcher>archaeologist archaeologist>fixer  ms=6942  tokens_in/out=6759/129
+CVE-2021-21315  status=incomplete  handoffs=watcher>archaeologist archaeologist>fixer  ms=13094  tokens_in/out=9801/235
+CVE-2025-31125  status=incomplete  handoffs=  ms=1082  tokens_in/out=2011/8
+CVE-2019-10758  status=ok  handoffs=watcher>archaeologist archaeologist>fixer fixer>verifier verifier>scribe  ms=15147  tokens_in/out=10796/275
+CVE-2025-54313  status=ok  handoffs=watcher>archaeologist archaeologist>fixer fixer>verifier verifier>scribe  ms=20734  tokens_in/out=14869/390
+CVE-2026-140097  status=incomplete  handoffs=  ms=1173  tokens_in/out=2024/8
+CVE-2025-68613  status=incomplete  handoffs=watcher>archaeologist archaeologist>fixer  ms=7922  tokens_in/out=6801/152
+CVE-2025-11953  status=incomplete  handoffs=watcher>archaeologist archaeologist>fixer  ms=6996  tokens_in/out=6807/130

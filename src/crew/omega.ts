@@ -6,6 +6,7 @@
 import { agent, createOllamaChatProvider, createOmega, defineTeam } from '@future-agi/omega-core';
 import type { ModelProvider } from '@future-agi/omega-core';
 import type { LedgerEntry } from '../contracts/types.js';
+import { ollamaBase } from '../llm/ollama.js';
 
 export const ROLES = ['watcher', 'archaeologist', 'fixer', 'verifier', 'scribe'] as const;
 export type Role = (typeof ROLES)[number];
@@ -47,8 +48,7 @@ export function omegaFromEnv(env: NodeJS.ProcessEnv = process.env): OmegaSetting
   const model = env['HZ_OMEGA_MODEL'];
   if (model === undefined || model === '') return undefined;
   const timeout = Number(env['HZ_OMEGA_TIMEOUT_MS']);
-  const host = env['OLLAMA_HOST'] || '127.0.0.1:11434'; // Ollama's own variable often has no scheme
-  const provider = createOllamaChatProvider({ model, baseUrl: host.includes('://') ? host : `http://${host}`, options: { temperature: 0, num_predict: 200 } });
+  const provider = createOllamaChatProvider({ model, baseUrl: ollamaBase(env), options: { temperature: 0, num_predict: 200 } });
   return { provider, model, mode: env['HZ_OMEGA_HANDOFF'] === 'model' ? 'model-handoff' : 'fixed-order', timeoutMs: Number.isFinite(timeout) && timeout > 0 ? timeout : 120_000 };
 }
 

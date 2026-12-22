@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { analyseAll } from '../src/crew/archaeologist.js';
-import { branchFor, proposeFix, type FixerOptions } from '../src/crew/fixer.js';
+import { branchFor, proposeFix, takeInBase, type FixerOptions } from '../src/crew/fixer.js';
 import { git, gitOk } from '../src/sample/git.js';
 import { gitSource } from '../src/sample/source.js';
 import { loadSeed, toAdvisory } from '../src/seed.js';
@@ -167,6 +167,41 @@ describe('fixer ladder (real mode, fake binaries)', () => {
 });
 
 describe('fixer publish (HZ_PUBLISH=1, fake gh, bare origin)', () => {
+  it('takes in the squash merge of its earlier fix, so the next fix on the branch does not conflict', () => {
+    const conflicts = (takeIn: boolean): boolean => {
+      const { repo, opts, exposures, pin } = setup();
+      const origin = join(tmp(), 'origin.git');
+      git(tmp(), ['init', '-q', '--bare', origin]);
+      git(repo, ['remote', 'add', 'origin', origin]);
+      const first = proposeFix(exposures('CVE-2025-31125')[2]!, 'vite', [], opts)!;
+      git(repo, ['push', '-q', 'origin', 'release/1.1']);
+      // What GitHub does on a squash merge: the branch's tree as one new commit on the release branch.
+      const squash = git(repo, ['commit-tree', `${first.branch}^{tree}`, '-p', 'release/1.1', '-m', 'squash']);
+      git(repo, ['push', '-q', 'origin', `${squash}:refs/heads/release/1.1`]);
+      if (takeIn) expect(takeInBase(join(opts.workDir!, 'hz_fix-vite-v1.1.0'), 'release/1.1')).toBe(true);
+      const next = proposeFix(exposures('CVE-2026-140097')[2]!, 'vite', [first], opts)!;
+      expect(pin(next.branch, 'vite')).toBe('6.4.6');
+      return !gitOk(repo, ['merge-tree', '--write-tree', squash, next.branch]);
+    };
+    expect(conflicts(false)).toBe(true);
+    expect(conflicts(true)).toBe(false);
+  });
+
+  it('takeInBase reports a real conflict and leaves the branch clean', () => {
+    const { repo, opts, exposures, pin } = setup();
+    const origin = join(tmp(), 'origin.git');
+    git(tmp(), ['init', '-q', '--bare', origin]);
+    git(repo, ['remote', 'add', 'origin', origin]);
+    const first = proposeFix(exposures('CVE-2025-31125')[2]!, 'vite', [], opts)!;
+    proposeFix(exposures('CVE-2026-140097')[2]!, 'vite', [first], opts);
+    const other = git(repo, ['commit-tree', `${first.branch}~1^{tree}`, '-p', 'release/1.1', '-m', 'other pin']);
+    git(repo, ['push', '-q', 'origin', `${other}:refs/heads/release/1.1`]);
+    const tree = join(opts.workDir!, 'hz_fix-vite-v1.1.0');
+    expect(takeInBase(tree, 'release/1.1')).toBe(false);
+    expect(git(tree, ['status', '--porcelain'])).toBe('');
+    expect(pin(first.branch, 'vite')).toBe('6.4.6');
+  });
+
   it.skipIf(process.platform === 'win32')('pushes the branch, opens a draft PR once, then reuses it', () => {
     const { repo, opts, exposures } = setup();
     const origin = join(tmp(), 'origin.git');

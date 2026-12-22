@@ -78,6 +78,18 @@ function runIdOn(repo: string, branch: string): string | undefined {
   return r.ok && r.stdout !== '' ? r.stdout.split('\n')[0]!.trim() : undefined;
 }
 
+/**
+ * Merges the published release branch into the fix branch. An earlier fix from this branch lands there as a squash
+ * commit; without taking it in, the next PR from the same branch conflicts. false = real conflict, tree left as it was.
+ */
+export function takeInBase(tree: string, base: string): boolean {
+  git(tree, ['fetch', '-q', 'origin', base]);
+  if (gitOk(tree, ['merge-base', '--is-ancestor', 'FETCH_HEAD', 'HEAD'])) return true;
+  if (gitOk(tree, ['-c', 'user.name=hour-zero-fixer', '-c', 'user.email=fixer@hour-zero.invalid', 'merge', '-q', '--no-edit', 'FETCH_HEAD'])) return true;
+  git(tree, ['merge', '--abort']);
+  return false;
+}
+
 /** Push and open (or find) a draft PR against the release branch. Only with HZ_PUBLISH=1. */
 function publish(tree: string, branch: string, base: string, title: string, body: string, env: NodeJS.ProcessEnv): string | undefined {
   git(tree, ['push', '-q', '-u', 'origin', branch]);
@@ -136,6 +148,10 @@ export function proposeFix(exposure: ExposureReport, pkgName: string, openFixes:
   const current = pinnedOn(repo, branch, pkgName);
   if (current !== undefined && cmpVersion(current, target) >= 0 && current !== pinnedOn(repo, releaseBranch, pkgName)) {
     return result({ ...maybePublish(), tirionRunId: runIdOn(repo, branch) ?? 'unknown', diffStat: diffVsBase() });
+  }
+
+  if (env['HZ_PUBLISH'] === '1' && !takeInBase(tree, releaseBranch)) {
+    return result({ tirionRunId: 'none', diffStat: '' }, [`${branch} conflicts with ${releaseBranch}`]);
   }
 
   const resetTree = (): void => {

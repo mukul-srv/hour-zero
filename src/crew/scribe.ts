@@ -1,4 +1,5 @@
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { summarise } from '../llm/ollama.js';
 import { join } from 'node:path';
 import type { HzConfig } from '../config.js';
 import type { Ledger } from '../ledger/chain.js';
@@ -19,6 +20,14 @@ export function writeReport(ledger: Ledger, runDir: string, config: HzConfig, no
   atomic(html, renderHtml(rows, now));
   atomic(md, renderMarkdown(rows, now));
   return { html, md };
+}
+
+/** Appends a short model-written summary to the markdown report. Without HZ_LLM_MODEL it appends the plain fallback. */
+export async function appendSummary(ledger: Ledger, runDir: string, config: HzConfig, now: Date): Promise<void> {
+  const rows = buildRows(ledger.entries(), config, now);
+  const facts = rows.map((r) => `${r.advisoryId} (${r.package}): ${r.exposure.filter((e) => e.status === 'exposed').length} exposed releases, ${r.human.length} items for a human`).join('\n');
+  const text = await summarise(`Write a 3 sentence plain summary for a morning report. Facts only, no legal claims:\n${facts}`, `${rows.length} advisories tracked. ${rows.filter((r) => r.human.length > 0).length} need a human.`);
+  appendFileSync(join(runDir, 'morning-report.md'), `\n## Summary\n\n${text}\n`);
 }
 
 /** Hourly Scribe tick: re-verify the whole chain, record the result, refresh the report. */

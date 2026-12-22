@@ -1,7 +1,8 @@
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { HzConfig } from '../config.js';
-import type { FixResult, LedgerEntry } from '../contracts/types.js';
+import type { ExposureReport, FixResult, LedgerEntry } from '../contracts/types.js';
+import { runAdvisory } from './omega-workflow.js';
 import { dueOffsetMs, pendingItems } from '../feed/replay.js';
 import { Ledger, type NewEntry } from '../ledger/chain.js';
 import { toAdvisory, type Seed, type SeedItem } from '../seed.js';
@@ -9,8 +10,9 @@ import { openRun } from '../state/resume.js';
 import { StateStore, type RunState } from '../state/store.js';
 import { analyseAll } from './archaeologist.js';
 import { proposeFix } from './fixer.js';
-import { scribeTick } from './scribe.js';
+import { appendSummary, scribeTick } from './scribe.js';
 import { mergeFix, verifyFix } from './verifier.js';
+import { dueTasks, schedulesFor } from './schedule.js';
 import { heartbeat, watch } from './watcher.js';
 
 export interface CrewOptions {
@@ -68,7 +70,14 @@ export async function runCrew(opts: CrewOptions): Promise<{ resumed: boolean; st
       if (result.kind === 'duplicate') return;
       canonicalId = result.canonicalId;
     }
-    const exposures = analyseAll({ ...advisory, canonicalId }, config.tags);
+    // Exposure runs as an Omega workflow (recipe 39): checkpoint written after every superstep.
+    const run = await runAdvisory(item.feedItemId, config.tags, (c) => {
+      const tmpFile = join(runDir, 'workflow-checkpoint.json.tmp');
+      writeFileSync(tmpFile, JSON.stringify({ feedItemId: item.feedItemId, checkpoint: c }));
+      renameSync(tmpFile, join(runDir, 'workflow-checkpoint.json'));
+    });
+    const out = run.output as { exposures?: ExposureReport[] } | null;
+    const exposures = out?.exposures ?? analyseAll({ ...advisory, canonicalId }, config.tags);
     for (const exposure of exposures) {
       await record(`exposure:${canonicalId}:${exposure.tag}`, { actor: 'archaeologist', type: 'exposure', advisoryId: canonicalId, payload: { ...exposure } });
     }
@@ -87,22 +96,23 @@ export async function runCrew(opts: CrewOptions): Promise<{ resumed: boolean; st
   };
 
   const heartbeatMs = (config.heartbeatMinutes * 60_000) / config.replaySpeedup;
-  const scribeMs = (config.scribeMinutes * 60_000) / config.replaySpeedup;
   const t0 = Date.parse(state.t0);
-  let lastScribe = now().getTime();
+  // Recipe 41: Omega decides what is due; the queue file makes each tick run once, also across restarts.
+  const schedules = schedulesFor(config.heartbeatMinutes / config.replaySpeedup, config.scribeMinutes / config.replaySpeedup, state.t0);
+  const queueFile = join(runDir, 'schedule-queue.json');
 
   for (const item of pendingItems(seed.items, state.delivered)) {
     const due = t0 + dueOffsetMs(item, config.replaySpeedup);
     while (now().getTime() < due) {
       await sleep(Math.max(1, Math.min(due - now().getTime(), heartbeatMs)));
-      if (now().getTime() < due) {
+      const dueNow = await dueTasks(queueFile, schedules, now().toISOString());
+      if (dueNow.includes('heartbeat') && now().getTime() < due) {
         heartbeat(ledger, { waitingFor: item.feedItemId });
         log(`watcher heartbeat (waiting for ${item.feedItemId})`);
       }
-      if (now().getTime() - lastScribe >= scribeMs) {
+      if (dueNow.includes('scribe-tick')) {
         scribeTick(ledger, runDir, config, now());
         log('scribe hourly tick');
-        lastScribe = now().getTime();
       }
     }
     await processItem(item);
@@ -114,6 +124,7 @@ export async function runCrew(opts: CrewOptions): Promise<{ resumed: boolean; st
     state.delivered.push(item.feedItemId);
   }
   const verdict = scribeTick(ledger, runDir, config, now());
+  await appendSummary(ledger, runDir, config, now());
   log(`scribe final tick: chain ${verdict.ok ? 'valid' : 'INVALID'}`);
   return { resumed, state };
 }

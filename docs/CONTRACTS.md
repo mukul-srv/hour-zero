@@ -66,6 +66,7 @@ export interface FixResult {                 // fixer -> verifier
 
 export interface GateResult {                // verifier -> scribe
   prRef: string;
+  headSha?: string; // Tested commit; required for GitHub merges, including on resume.
   testsPassed: boolean;
   sonarGate: 'OK' | 'ERROR' | 'NONE';
   mergeAllowed: boolean;                     // testsPassed && sonarGate === 'OK' && !needsHuman

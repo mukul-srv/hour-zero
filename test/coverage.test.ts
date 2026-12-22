@@ -84,6 +84,9 @@ describe('static coverage signals', () => {
 
   it('the report shows the signals only when the ledger has them', () => {
     const entry = (type: LedgerEntry['type'], payload: LedgerEntry['payload']): LedgerEntry => ({ seq: 0, recordedAt: '2026-12-22T00:00:00.000Z', runId: 'r', actor: 'scribe', type, advisoryId: 'A', payload, prevHash: '', hash: '' });
+    const failed = buildRows([entry('awareness', {}), entry('gate', { prRef: 'pr', mergeAllowed: true }), entry('merge', { prRef: 'pr', merged: false })], loadConfig(), new Date(0))[0]!;
+    expect(failed.gates[0]?.merged).toBe(false);
+    expect(failed.human.join()).toContain('merge not confirmed');
     const render = (extra: object): string => {
       const rows = buildRows([entry('awareness', {}), entry('exposure', { tag: 'v1', status: 'exposed', ...extra })], loadConfig(), new Date('2026-12-22T01:00:00Z'));
       return renderMarkdown(rows, new Date(0)) + renderHtml(rows, new Date(0));

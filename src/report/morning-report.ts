@@ -52,7 +52,7 @@ export function buildRows(entries: readonly LedgerEntry[], config: HzConfig, now
   for (const aw of entries.filter((e) => e.type === 'awareness')) {
     const id = aw.advisoryId ?? '';
     const mine = entries.filter((e) => e.advisoryId === id);
-    const merged = new Set(mine.filter((e) => e.type === 'merge').map((e) => str(e.payload['prRef'])));
+    const merged = new Set(mine.filter((e) => e.type === 'merge' && e.payload['merged'] === true).map((e) => str(e.payload['prRef'])));
     const row: AdvisoryRow = {
       advisoryId: id,
       package: str(aw.payload['package']) ?? '?',
@@ -71,6 +71,7 @@ export function buildRows(entries: readonly LedgerEntry[], config: HzConfig, now
     }
     for (const f of row.fixes) if (f.needsHuman) row.human.push(`${f.tag}: fix needs a human (${f.reason ?? 'unspecified'})`);
     for (const g of row.gates) if (!g.mergeAllowed) row.human.push(`${g.tag}: merge blocked (tests ${g.testsPassed ? 'pass' : 'fail'}, gate ${g.sonarGate})`);
+    for (const g of row.gates) if (g.mergeAllowed && !g.merged) row.human.push(`${g.tag}: merge not confirmed; check ${g.prRef}`);
     for (const x of row.exposure) if (x.status === 'unknown') row.human.push(`${x.tag}: exposure unknown`);
     for (const d of row.deadlines) if (d.hoursLeft < 0) row.human.push(`${d.label} is overdue; a human decides what to file`);
     rows.push(row);

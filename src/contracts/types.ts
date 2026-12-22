@@ -96,6 +96,7 @@ export interface FixResult {
 
 export interface GateResult {
   prRef: string;
+  headSha?: string; // Tested commit, required to merge on GitHub even after a restart.
   testsPassed: boolean;
   sonarGate: 'OK' | 'ERROR' | 'NONE';
   mergeAllowed: boolean; // testsPassed && sonarGate === 'OK' && !needsHuman

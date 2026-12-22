@@ -63,12 +63,13 @@ export async function readQualityGate(prRef: string, opts: GateOptions = {}): Pr
   const pollMs = msFrom(env['HZ_SONAR_POLL_MS'], 30_000);
   const deadline = Date.now() + waitMs;
   const sleep = opts.sleep ?? realSleep;
-  let delay = pollMs;
+  let delay = pollMs || 30_000;
   for (;;) {
     const gate = await readOnce(host, projectKey, pr, token, opts);
     // Timeout reads NONE (merge blocked), never OK.
-    if (gate !== 'NONE' || Date.now() + delay > deadline) return gate;
-    await sleep(delay);
+    const remaining = deadline - Date.now();
+    if (gate !== 'NONE' || remaining <= 0) return gate;
+    await sleep(Math.min(delay, remaining));
     delay = Math.min(delay * 2, 120_000); // backoff, capped at 2 min
   }
 }

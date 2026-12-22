@@ -12,6 +12,11 @@ $env:HZ_SAMPLE_DIR = 'C:\Coding\hour-zero-sample-app'
 $env:HZ_WORK_DIR = 'C:\Coding\hour-zero-run-work'
 $env:HZ_PUBLISH = '1'
 $env:HZ_TIRION = 'real'
+$env:HZ_TIRION_PROVIDER = 'ollama'
+$env:HZ_TIRION_MODEL = 'qwen2.5:3b'
+$env:HZ_OMEGA_HANDOFF = 'fixed-order'
+# Skip Groq even if an inherited environment or .env contains a key.
+$env:HZ_SKIP_GROQ = '1'
 $env:HZ_TIRION_BIN = 'C:\Users\Paradox\AppData\Local\Programs\tirion\tirion.exe'
 $env:HZ_MODE = 'replay'
 # The feed spans 390 min; 0.95 stretches the run to about 6 h 50 min.

@@ -55,7 +55,7 @@ export async function verifyFix(fix: FixResult, now: Date = new Date(), opts: Ve
   }
   // The gate must be for the commit that was tested; a stale analysis of an older head reads NONE.
   const sonarGate = await readQualityGate(prRef, { ...opts, ...(headSha === undefined ? {} : { headSha }) });
-  return { prRef, testsPassed, sonarGate, mergeAllowed: mergeAllowed(testsPassed, sonarGate, fix.needsHuman), checkedAt: now.toISOString() };
+  return { prRef, ...(headSha === undefined ? {} : { headSha }), testsPassed, sonarGate, mergeAllowed: mergeAllowed(testsPassed, sonarGate, fix.needsHuman), checkedAt: now.toISOString() };
 }
 
 export interface MergeOutcome {
@@ -73,10 +73,11 @@ export function mergeFix(fix: FixResult, gate: GateResult, opts: { env?: NodeJS.
   if (gate.prRef.startsWith('mock://')) return { merged: true, how: 'mock' };
   const env = opts.env ?? process.env;
   if (env['HZ_PUBLISH'] !== '1' || !/^https:\/\//.test(gate.prRef)) return { merged: false, how: 'not-published', detail: 'merge decision recorded; HZ_PUBLISH is not 1' };
+  if (!gate.headSha || gate.prRef !== fix.prUrl) return { merged: false, how: 'not-published', detail: 'Missing tested commit or mismatched PR' };
   const cwd = opts.cwd ?? env['HZ_SAMPLE_DIR'];
   const state = cmd('gh', ['pr', 'view', gate.prRef, '--json', 'state', '--jq', '.state'], cwd, 60_000, env);
   if (state.ok && state.stdout === 'MERGED') return { merged: true, how: 'already-merged' };
   cmd('gh', ['pr', 'ready', gate.prRef], cwd, 60_000, env);
-  const r = cmd('gh', ['pr', 'merge', gate.prRef, '--squash', '--delete-branch=false'], cwd, 120_000, env);
+  const r = cmd('gh', ['pr', 'merge', gate.prRef, '--squash', '--match-head-commit', gate.headSha, '--delete-branch=false'], cwd, 120_000, env);
   return r.ok ? { merged: true, how: 'github' } : { merged: false, how: 'github', detail: r.stderr.slice(-500) };
 }

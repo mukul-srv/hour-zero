@@ -41,6 +41,7 @@ const env = {
   HZ_TIRION: '',
   HZ_SAMPLE_DIR: '',
   HZ_LLM_MODEL: '',
+  HZ_OMEGA_MODEL: '',
   SONAR_TOKEN: '',
 };
 
@@ -98,7 +99,8 @@ const before = lines(ledgerPath);
 const beforeEntries = before.map((l) => JSON.parse(l));
 const atKill = seed.length - new Set(beforeEntries.filter((e) => e.type === 'awareness').map((e) => e.payload.feedItemId)).size;
 say(`ledger at kill: ${before.length} entries, ${atKill} of ${seed.length} feed items without an awareness entry`);
-if (beforeEntries.some((e) => e.type === 'report')) fail('the run had already finished when it was killed');
+// Hourly reports also occur mid-run. Only the delivery checkpoint tells us the feed is done.
+if (JSON.parse(read(join(runDir, 'state.json'))).delivered.length >= seed.length) fail('the feed had already finished when the crew was killed');
 const awarenessFile = join(runDir, 'awareness-before-kill.txt');
 writeFileSync(awarenessFile, `${before.filter((l) => l.includes('"type":"awareness"')).join('\n')}\n`);
 
@@ -119,6 +121,8 @@ if (exit !== 0) fail(`supervisor exit code ${exit}`);
 const check = (ok, m) => (ok ? say(`ok ${m}`) : fail(m));
 const all = entries();
 const after = lines(ledgerPath);
+const delivered = JSON.parse(read(join(runDir, 'state.json'))).delivered;
+check(delivered.length === seed.length && seed.every((item) => delivered.includes(item.feedItemId)), 'every delivery completed, including aliases');
 check((read(supLog).match(/start crew/g) ?? []).length === 2, 'exactly one restart, supervisor exit 0');
 check(readdirSync(runsDir, { withFileTypes: true }).filter((d) => d.isDirectory()).length === 1 && all.every((e) => e.runId === runId), `one run directory, all ${all.length} entries carry run id ${runId}`);
 check(all.filter((e) => e.type === 'resume').length === 1, 'one resume entry');

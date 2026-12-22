@@ -40,8 +40,8 @@ describe('typed mocks', () => {
   it('archaeologist matches the seed expected blocks, is valid, and is idempotent', () => {
     for (const item of seed.items) {
       const a = toAdvisory(item);
-      const first = analyseAll(a, TAGS, seed);
-      expect(analyseAll(a, TAGS, seed)).toEqual(first);
+      const first = analyseAll(a, TAGS);
+      expect(analyseAll(a, TAGS)).toEqual(first);
       for (const r of first) {
         expect(exposureSchema(r), JSON.stringify(exposureSchema.errors)).toBe(true);
         expect(r.status).toBe(item.expected.perRelease[r.tag]!.status);
@@ -52,35 +52,37 @@ describe('typed mocks', () => {
   it('fixer: major bump needs a human, newer vite fix supersedes the older open one', () => {
     const v04 = seed.items.find((i) => i.feedItemId === 'replay-04')!;
     const v08 = seed.items.find((i) => i.feedItemId === 'replay-08')!;
-    const fix04 = analyseAll(toAdvisory(v04), TAGS, seed).map((e) => proposeFix(e, 'vite')!);
-    const exp08 = analyseAll(toAdvisory(v08), TAGS, seed);
-    const fix08 = exp08.map((e) => proposeFix(e, 'vite', fix04)!);
+    const fix04 = analyseAll(toAdvisory(v04), TAGS).flatMap((e) => proposeFix(e, 'vite') ?? []);
+    const exp08 = analyseAll(toAdvisory(v08), TAGS);
+    const fix08 = exp08.flatMap((e) => proposeFix(e, 'vite', fix04) ?? []);
     for (const f of [...fix04, ...fix08]) expect(fixSchema(f), JSON.stringify(fixSchema.errors)).toBe(true);
     const v100 = fix08.find((f) => f.tag === 'v1.0.0')!;
     expect(v100.needsHuman).toBe(true);
     expect(v100.reason).toMatch(/major/);
     expect(fix08.find((f) => f.tag === 'v1.1.0')!.supersedes).toBe('CVE-2025-31125:v1.1.0');
-    expect(proposeFix(exp08[0]!, 'vite', fix04)).toEqual(proposeFix(exp08[0]!, 'vite', fix04));
+    expect(proposeFix(exp08[0]!, 'vite', fix04)).toBeUndefined(); // v0.9.0 is end-of-support: report only, no PR
+    expect(proposeFix(exp08[1]!, 'vite', fix04)).toEqual(proposeFix(exp08[1]!, 'vite', fix04));
   });
 
   it('fixer returns nothing for a not-exposed release', () => {
-    const decoy = analyseAll(toAdvisory(seed.items[1]!), TAGS, seed)[0]!;
+    const decoy = analyseAll(toAdvisory(seed.items[1]!), TAGS)[0]!;
     expect(proposeFix(decoy, 'next')).toBeUndefined();
   });
 
-  it('verifier allows merge only when tests pass, gate OK and no human needed', () => {
+  it('verifier allows merge only when tests pass, gate OK and no human needed', async () => {
     const base = { advisoryId: 'X', tag: 'v1', branch: 'b', tirionRunId: 't', diffStat: '', needsHuman: false };
-    const ok = verifyFix({ ...base, prUrl: 'mock://pull/b' });
+    const env = {};
+    const ok = await verifyFix({ ...base, prUrl: 'mock://pull/b' }, new Date(), { env });
     expect(gateSchema(ok), JSON.stringify(gateSchema.errors)).toBe(true);
     expect(ok.mergeAllowed).toBe(true);
-    expect(verifyFix({ ...base, prUrl: 'mock://pull/b', needsHuman: true }).mergeAllowed).toBe(false);
-    expect(verifyFix({ ...base, prUrl: 'https://example.invalid/pr/1' }).mergeAllowed).toBe(false);
+    expect((await verifyFix({ ...base, prUrl: 'mock://pull/b', needsHuman: true }, new Date(), { env })).mergeAllowed).toBe(false);
+    expect((await verifyFix({ ...base, prUrl: 'https://example.invalid/pr/1' }, new Date(), { env })).mergeAllowed).toBe(false);
   });
 
-  it('tirion and sonar mocks are deterministic', () => {
+  it('tirion and sonar mocks are deterministic', async () => {
     const req = { advisoryId: 'X', tag: 'v1', branch: 'hz/x', prompt: 'p' };
-    expect(runTirion(req)).toEqual(runTirion(req));
-    expect(readQualityGate('mock://x')).toBe('OK');
-    expect(readQualityGate('https://example.invalid')).toBe('NONE');
+    expect(runTirion(req, { env: {} })).toEqual(runTirion(req, { env: {} }));
+    expect(await readQualityGate('mock://x')).toBe('OK');
+    expect(await readQualityGate('https://example.invalid', { env: {} })).toBe('NONE');
   });
 });

@@ -10,7 +10,7 @@ import { StateStore, type RunState } from '../state/store.js';
 import { analyseAll } from './archaeologist.js';
 import { proposeFix } from './fixer.js';
 import { appendSummary, scribeTick } from './scribe.js';
-import { verifyFix } from './verifier.js';
+import { mergeFix, verifyFix } from './verifier.js';
 import { heartbeat, watch } from './watcher.js';
 
 export interface CrewOptions {
@@ -68,7 +68,7 @@ export async function runCrew(opts: CrewOptions): Promise<{ resumed: boolean; st
       if (result.kind === 'duplicate') return;
       canonicalId = result.canonicalId;
     }
-    const exposures = analyseAll({ ...advisory, canonicalId }, config.tags, seed);
+    const exposures = analyseAll({ ...advisory, canonicalId }, config.tags);
     for (const exposure of exposures) {
       await record(`exposure:${canonicalId}:${exposure.tag}`, { actor: 'archaeologist', type: 'exposure', advisoryId: canonicalId, payload: { ...exposure } });
     }
@@ -77,10 +77,11 @@ export async function runCrew(opts: CrewOptions): Promise<{ resumed: boolean; st
       const fix = proposeFix(exposure, advisory.package.name, open);
       if (fix === undefined) continue;
       await record(`fix:${canonicalId}:${exposure.tag}`, { actor: 'fixer', type: 'fix', advisoryId: canonicalId, payload: { ...fix } });
-      const gate = verifyFix(fix, now());
+      const gate = await verifyFix(fix, now());
       await record(`gate:${canonicalId}:${exposure.tag}`, { actor: 'verifier', type: 'gate', advisoryId: canonicalId, payload: { tag: exposure.tag, ...gate } });
-      if (gate.mergeAllowed) {
-        await record(`merge:${canonicalId}:${exposure.tag}`, { actor: 'verifier', type: 'merge', advisoryId: canonicalId, payload: { tag: exposure.tag, prRef: gate.prRef, mergeAllowed: true } });
+      if (gate.mergeAllowed && ledger.find((e) => e.payload['step'] === `merge:${canonicalId}:${exposure.tag}`) === undefined) {
+        const merged = mergeFix(fix, gate);
+        await record(`merge:${canonicalId}:${exposure.tag}`, { actor: 'verifier', type: 'merge', advisoryId: canonicalId, payload: { tag: exposure.tag, prRef: gate.prRef, mergeAllowed: true, ...merged } });
       }
     }
   };

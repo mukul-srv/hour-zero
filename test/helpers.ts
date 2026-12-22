@@ -1,7 +1,8 @@
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadConfig } from '../src/config.js';
+import { loadConfig, ROOT } from '../src/config.js';
 import { runCrew } from '../src/crew/orchestrator.js';
 import { loadSeed } from '../src/seed.js';
 
@@ -13,4 +14,12 @@ export const FAST = 100_000;
 export function runFast(runDir: string, runId = 'test-run', speedup = FAST): ReturnType<typeof runCrew> {
   const config = { ...loadConfig(), replaySpeedup: speedup };
   return runCrew({ runDir, runId, config, seed: loadSeed() });
+}
+
+/** Builds the sample app git repo (tags v0.9.0, v1.0.0, v1.1.0; branches release/1.0, release/1.1) in a temp dir. */
+export function buildSampleRepo(): string {
+  const dir = join(tmp(), 'sample');
+  const r = spawnSync('bash', [join(ROOT, 'scripts/build-sample-repo.sh'), dir], { encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`build-sample-repo failed: ${r.stderr}`);
+  return dir;
 }

@@ -15,6 +15,12 @@ export const prNumber = (prRef: string): string | undefined => /\/pull\/(\d+)(?:
 
 const realSleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
+/** Milliseconds from the env. Empty, non-numeric or negative falls back: a NaN deadline would poll forever. */
+const msFrom = (value: string | undefined, fallback: number): number => {
+  const n = value === undefined || value.trim() === '' ? NaN : Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+};
+
 async function getJson(url: string, token: string, fetchImpl: typeof fetch): Promise<unknown> {
   try {
     const res = await fetchImpl(url, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30_000) });
@@ -53,16 +59,17 @@ export async function readQualityGate(prRef: string, opts: GateOptions = {}): Pr
   const pr = prNumber(prRef);
   if (token === undefined || token === '' || projectKey === undefined || projectKey === '' || pr === undefined) return 'NONE';
   const host = (env['SONAR_HOST_URL'] ?? 'https://sonarcloud.io').replace(/\/$/, '');
-  const waitMs = Number(env['HZ_SONAR_WAIT_MS'] ?? 0);
-  const pollMs = Number(env['HZ_SONAR_POLL_MS'] ?? 30_000);
+  const waitMs = msFrom(env['HZ_SONAR_WAIT_MS'], 0);
+  const pollMs = msFrom(env['HZ_SONAR_POLL_MS'], 30_000);
   const deadline = Date.now() + waitMs;
   const sleep = opts.sleep ?? realSleep;
-  let delay = pollMs;
+  let delay = pollMs || 30_000;
   for (;;) {
     const gate = await readOnce(host, projectKey, pr, token, opts);
     // Timeout reads NONE (merge blocked), never OK.
-    if (gate !== 'NONE' || Date.now() + delay > deadline) return gate;
-    await sleep(delay);
+    const remaining = deadline - Date.now();
+    if (gate !== 'NONE' || remaining <= 0) return gate;
+    await sleep(Math.min(delay, remaining));
     delay = Math.min(delay * 2, 120_000); // backoff, capped at 2 min
   }
 }

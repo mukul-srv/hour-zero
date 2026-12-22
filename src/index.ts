@@ -2,11 +2,14 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { loadConfig, ROOT } from './config.js';
+import { installsOf } from './crew/archaeologist.js';
 import { runCrew } from './crew/orchestrator.js';
 import { writeReport } from './crew/scribe.js';
 import { Ledger } from './ledger/chain.js';
 import { verifyLedger } from './ledger/verify.js';
-import { liveItems } from './feed/live.js';
+import { describeScan, liveItems, SCAN_LIMIT } from './feed/live.js';
+import { reason } from './feed/osv.js';
+import { defaultSource } from './sample/source.js';
 import { loadSeed } from './seed.js';
 
 function parseArgs(argv: string[]): { cmd: string; flags: Record<string, string>; rest: string[] } {
@@ -38,7 +41,18 @@ async function main(): Promise<number> {
       const env = { ...process.env, ...(flags['speedup'] === undefined ? {} : { HZ_REPLAY_SPEEDUP: flags['speedup'] }), ...(cmd === 'replay' ? { HZ_MODE: 'replay' } : {}) };
       const config = loadConfig(ROOT, env);
       const seed = loadSeed();
-      if (config.mode === 'live') seed.items = await liveItems();
+      if (config.mode === 'live') {
+        const source = defaultSource(env);
+        const installed = (name: string): boolean => config.tags.some((tag) => installsOf(source.read(tag)?.lock.packages ?? {}, name).length > 0);
+        try {
+          const scan = await liveItems(SCAN_LIMIT, installed);
+          for (const line of describeScan(scan)) console.log(line);
+          seed.items = scan.items;
+        } catch (e) {
+          console.error(`live: FAILED ${reason(e)}`);
+          return 1;
+        }
+      }
       const stepDelay = flags['step-delay-ms'] ?? process.env['HZ_STEP_DELAY_MS'];
       const result = await runCrew({ runDir, runId, config, seed, ...(stepDelay === undefined ? {} : { stepDelayMs: Number(stepDelay) }), log: (m) => console.log(m) });
       console.log(`${result.resumed ? 'resumed' : 'finished'} run ${runId}: ${runDir}`);

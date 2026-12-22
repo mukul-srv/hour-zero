@@ -1,0 +1,98 @@
+﻿Omega crew team on a local model - real runs, 2026-12-22. Ollama 0.40.18, qwen2.5:3b, temperature 0, GPU shared with another lane.
+Command: HZ_OMEGA_MODEL=qwen2.5:3b [HZ_OMEGA_HANDOFF=model] node --import tsx src/index.ts start --runs-dir <tmp> --run-id <id> --speedup 100000
+(mock mode: no HZ_SAMPLE_DIR; 9 non-duplicate advisories). Lines below are the ledger 'note' entries, verbatim text.
+
+Result: model-chosen handoffs are NOT reliable on this model: 0 of 9 advisories reached all five agents (3 stopped at the watcher,
+6 at the archaeologist). The default is therefore Omega's FIXED-ORDER team (defineTeam): Omega runs the five in order, the model
+chooses no handoff. Fixed order: 9 of 9 ran all five.
+
+The text is commentary only and is often WRONG (e.g. invented versions, contradicts the facts). Nothing reads it back.
+tokens_in is what Ollama reported (it appears to vary with prompt caching).
+
+== model-chosen handoffs (HZ_OMEGA_HANDOFF=model) ==
+CVE-2020-11023  status=incomplete  agents=watcher>archaeologist  handoffs=watcher>archaeologist  ms=15332  tokens_in/out=2438/103
+    archaeologist: The facts list shows that CVE-2020-11023 is exposed in versions v0.9.0 and v3.4.1, and not exposed in v1.0.0, v1.1.0, and v3.5.1 and v3.7.1.
+CVE-2025-29927  status=incomplete  agents=watcher>archaeologist  handoffs=watcher>archaeologist  ms=1056  tokens_in/out=2279/65
+    archaeologist: The facts list exposes that the advisory CVE-2025-29927 is not exposed across the different versions of the package.
+CVE-2021-21315  status=incomplete  agents=watcher  handoffs=  ms=378  tokens_in/out=1311/18
+    watcher: This advisory affects the systeminformation package and is related to a Command Injection Vulnerability.
+CVE-2025-31125  status=incomplete  agents=watcher  handoffs=  ms=545  tokens_in/out=1600/28
+    watcher: This advisory affects the Vite package. Advisory: CVE-2025-31125; Package: vite.
+CVE-2019-10758  status=incomplete  agents=watcher>archaeologist  handoffs=watcher>archaeologist  ms=1424  tokens_in/out=2305/94
+    archaeologist: The facts list as exposed for the advisory CVE-2019-10758 is not exposed for any of the versions v0.9.0, v1.0.0, and v1.1.0 of the mongo-express package.
+CVE-2025-54313  status=incomplete  agents=watcher>archaeologist  handoffs=watcher>archaeologist  ms=1467  tokens_in/out=2531/93
+    archaeologist: The facts list exposes the exposure for the versions v0.9.0 of the advisory CVE-2025-54313, indicating it is exposed. The other versions (v1.0.0 and v1.1.0) are not exposed.
+CVE-2026-140097  status=incomplete  agents=watcher  handoffs=  ms=544  tokens_in/out=1613/26
+    watcher: This advisory affects the package "vite". Advisory: CVE-2026-140097.
+CVE-2025-68613  status=incomplete  agents=watcher>archaeologist  handoffs=watcher>archaeologist  ms=5846  tokens_in/out=2350/79
+    archaeologist: The facts list does not expose the advisory CVE-2025-68613 for any of the mentioned versions.
+CVE-2025-11953  status=incomplete  agents=watcher>archaeologist  handoffs=watcher>archaeologist  ms=1290  tokens_in/out=2300/85
+    archaeologist: The facts list exposes that the advisory CVE-2025-11953 is not exposed across the different versions tagged as v0.9.0, v1.0.0, and v1.1.0.
+
+== fixed order (default) ==
+CVE-2020-11023  status=ok  agents=watcher>archaeologist>fixer>verifier>scribe  handoffs=  ms=98259  tokens_in/out=1599/136
+    watcher: This advisory affects the jquery package and is a vulnerability with potential XSS risk.
+    archaeologist: The advisory CVE-2020-11023 is exposed for versions v0.9.0 and v1.0.0, and not exposed for v1.1.0.
+    fixer: None of the listed fixes are applicable as v1.1.0 is not exposed.
+    verifier: None of the listed fixes are applicable as v1.1.0 is not exposed.
+    scribe: For the morning report, the advisory CVE-2020-11023 is still considered applicable as v1.1.0 is not yet resolved and exposed.
+CVE-2025-29927  status=ok  agents=watcher>archaeologist>fixer>verifier>scribe  handoffs=  ms=1681  tokens_in/out=1310/105
+    watcher: This advisory affects the Next package and is a vulnerability.
+    archaeologist: The facts list exposes that CVE-2025-29927 is not exposed in any of the supported versions of the Next package.
+    fixer: None of the listed exposures indicate CVE-2025-29927 is exposed in any supported versions.
+    verifier: none is listed
+    scribe: No advisories for CVE-2025-29927 are currently listed as exposed or requiring human verification for any supported versions.
+CVE-2021-21315  status=ok  agents=watcher>archaeologist>fixer>verifier>scribe  handoffs=  ms=67180  tokens_in/out=2923/145
+    watcher: This advisory affects the systeminformation package and is a vulnerability.
+    archaeologist: CVE-2021-21315 is exposed in versions 5.0.4 and above, but not in version 5.3.1.
+    fixer: The fix for CVE-2021-21315 is available in version 5.3.1, resolving the vulnerability.
+    verifier: The gate and merge results indicate the fix for CVE-2021-21315 was successfully passed and merged into version v1.0.0.
+    scribe: The fix for CVE-2021-21315 is ready but still needs a human to review the PR.
+CVE-2025-31125  status=ok  agents=watcher>archaeologist>fixer>verifier>scribe  handoffs=  ms=3221  tokens_in/out=4383/175
+    watcher: This advisory affects the Vite package and provides information on vulnerabilities, fixes, and resolutions.
+    archaeologist: The advisory CVE-2025-31125 is exposed as it has resolved versions and fix hints listed.
+    fixer: The fixes are listed for CVE-2025-31125 in both v1.0.0 and v1.1.0 branches with corresponding PRs and merge statuses.
+    verifier: The gate and merge results are listed for CVE-2025-31125 in both v1.0.0 and v1.1.0 branches with tests passed and merge allowed.
+    scribe: The advisory CVE-2025-31125 is still marked as needing a human review for the fix in both v1.0.0 and v1.1.0 branches.
+CVE-2019-10758  status=ok  agents=watcher>archaeologist>fixer>verifier>scribe  handoffs=  ms=1852  tokens_in/out=1362/120
+    watcher: This advisory affects the mongo-express package with a vulnerability that allows Remote Code Execution.
+    archaeologist: The facts list exposes that the vulnerability CVE-2019-10758 is not exposed in any of the supported versions of the mongo-express package.
+    fixer: None of the listed supported versions (v1.0.0, v1.1.0) expose the vulnerability CVE-2019-10758.
+    verifier: none is listed
+    scribe: No known vulnerabilities or exposures for CVE-2019-10758 in the provided data.
+CVE-2025-54313  status=ok  agents=watcher>archaeologist>fixer>verifier>scribe  handoffs=  ms=1896  tokens_in/out=1759/116
+    watcher: This advisory affects the package eslint-config-prettier and advises updating to version 8.10.2 to resolve the malicious code vulnerability.
+    archaeologist: The advisory CVE-2025-54313 is exposed for versions v0.9.0 and v1.0.0, but not for v1.1.0.
+    fixer: Fixes are available in versions 8.10.2 and 9.1.0 for the exposed versions.
+    verifier: none are listed
+    scribe: None of the affected packages have been verified as compromised yet.
+CVE-2026-140097  status=ok  agents=watcher>archaeologist>fixer>verifier>scribe  handoffs=  ms=3543  tokens_in/out=4470/200
+    watcher: This advisory affects the Vite package and provides information on its vulnerability, exposure, and fix.
+    archaeologist: The advisory CVE-2026-140097 is exposed and a fix is available in versions v1.0.0 and v1.1.0.
+    fixer: The fix for CVE-2026-140097 is available in v1.0.0 and v1.1.0, with v1.1.0 having passed all tests and being merged.
+    verifier: The gate for CVE-2026-140097 was passed for tag v1.0.0 and v1.1.0, with v1.1.0 also being merged.
+    scribe: The advisory CVE-2026-140097 requires a human to review the fix for tag v1.0.0 as indicated by the "needsHuman":true" in the fix section.
+CVE-2025-68613  status=ok  agents=watcher>archaeologist>fixer>verifier>scribe  handoffs=  ms=2421  tokens_in/out=1383/165
+    watcher: This advisory affects the n8n package and is for a vulnerability that allows Remote Code Execution via Expression Injection.
+    archaeologist: The facts list exposes that n8n is not affected by the vulnerability in versions v0.9.0, v1.0.0, and v1.1.0.
+    fixer: None of the listed versions are affected as per the given facts.
+    verifier: None of the listed versions (v0.9.0, v1.0.0, v1.1.0) are affected as per the given facts.
+    scribe: The advisory CVE-2025-68613 is still relevant for n8n as none of the supported versions (v0.9.0, v1.0.0, v1.1.0) are affected.
+CVE-2025-11953  status=ok  agents=watcher>archaeologist>fixer>verifier>scribe  handoffs=  ms=1516  tokens_in/out=1337/92
+    watcher: This advisory affects the @react-native-community/cli package and is a vulnerability.
+    archaeologist: The facts list exposes that @react-native-community/cli is not affected by the advisory CVE-2025-11953 in any of its supported versions.
+    fixer: none is listed
+    verifier: none is listed in the fixer's response
+    scribe: No fix has been identified for CVE-2025-11953 in any of the supported versions.
+
+== model-chosen handoffs on qwen2.5:7b-instruct (HZ_OMEGA_MODEL=qwen2.5:7b-instruct HZ_OMEGA_HANDOFF=model HZ_OMEGA_TIMEOUT_MS=300000) ==
+One run, mock-mode crew. Better than the 3B, still not reliable: 2 of 9 advisories reached all five agents, 5 stopped at the fixer, 2 at the watcher.
+CVE-2020-11023  status=incomplete  handoffs=watcher>archaeologist archaeologist>fixer  ms=37257  tokens_in/out=5366/98
+CVE-2025-29927  status=incomplete  handoffs=watcher>archaeologist archaeologist>fixer  ms=6942  tokens_in/out=6759/129
+CVE-2021-21315  status=incomplete  handoffs=watcher>archaeologist archaeologist>fixer  ms=13094  tokens_in/out=9801/235
+CVE-2025-31125  status=incomplete  handoffs=  ms=1082  tokens_in/out=2011/8
+CVE-2019-10758  status=ok  handoffs=watcher>archaeologist archaeologist>fixer fixer>verifier verifier>scribe  ms=15147  tokens_in/out=10796/275
+CVE-2025-54313  status=ok  handoffs=watcher>archaeologist archaeologist>fixer fixer>verifier verifier>scribe  ms=20734  tokens_in/out=14869/390
+CVE-2026-140097  status=incomplete  handoffs=  ms=1173  tokens_in/out=2024/8
+CVE-2025-68613  status=incomplete  handoffs=watcher>archaeologist archaeologist>fixer  ms=7922  tokens_in/out=6801/152
+CVE-2025-11953  status=incomplete  handoffs=watcher>archaeologist archaeologist>fixer  ms=6996  tokens_in/out=6807/130

@@ -1,8 +1,9 @@
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import * as commands from '../src/sample/git.js';
 import { analyseAll } from '../src/crew/archaeologist.js';
-import { branchFor, proposeFix, type FixerOptions } from '../src/crew/fixer.js';
+import { branchFor, proposeFix, takeInBase, type FixerOptions } from '../src/crew/fixer.js';
 import { git, gitOk } from '../src/sample/git.js';
 import { gitSource } from '../src/sample/source.js';
 import { loadSeed, toAdvisory } from '../src/seed.js';
@@ -51,8 +52,45 @@ describe('fixer (real git, mock Tirion)', () => {
     const first = proposeFix(v100, 'systeminformation', [], opts)!;
     const n = commits(first.branch);
     const second = proposeFix(v100, 'systeminformation', [], opts)!;
-    expect({ ...second, how: undefined }).toEqual({ ...first, how: undefined }); // reuse path does not know the rung
+    expect(second).toEqual(first);
     expect(commits(first.branch)).toBe(n);
+  });
+
+  it('does not build on an unverified commit left by a killed agent before the pin', () => {
+    const { repo, opts, exposures } = setup();
+    const branch = branchFor('systeminformation', 'v1.0.0');
+    const head = git(repo, ['commit-tree', 'release/1.0^{tree}', '-p', 'release/1.0', '-m', 'interrupted agent']);
+    git(repo, ['branch', branch, head]);
+    const fix = proposeFix(exposures('CVE-2021-21315')[1]!, 'systeminformation', [], opts)!;
+    expect(fix).toMatchObject({ needsHuman: true, reason: 'missing Fixer provenance' });
+    expect(git(repo, ['rev-parse', branch])).toBe(head);
+  });
+
+  it('accepts a fast-forward to a merge already in the upstream release history', () => {
+    const { repo, opts, exposures } = setup();
+    const merge = git(repo, ['commit-tree', 'release/1.0^{tree}', '-p', 'release/1.0', '-p', 'main', '-m', 'upstream']);
+    git(repo, ['update-ref', 'refs/remotes/origin/release/1.0', merge]);
+    git(repo, ['branch', branchFor('systeminformation', 'v1.0.0'), merge]);
+    expect(proposeFix(exposures('CVE-2021-21315')[1]!, 'systeminformation', [], opts)?.needsHuman).toBe(false);
+  });
+
+  it('rejects an unexpected merge left by a killed agent', () => {
+    const { repo, opts, exposures } = setup();
+    const other = git(repo, ['commit-tree', 'main^{tree}', '-p', 'release/1.0', '-m', 'other']);
+    const merge = git(repo, ['commit-tree', 'release/1.0^{tree}', '-p', 'release/1.0', '-p', other, '-m', 'unverified merge']);
+    git(repo, ['branch', branchFor('systeminformation', 'v1.0.0'), merge]);
+    expect(proposeFix(exposures('CVE-2021-21315')[1]!, 'systeminformation', [], opts)).toMatchObject({ needsHuman: true, reason: 'missing Fixer provenance' });
+  });
+
+  it('does not publish a matching pin without Fixer provenance', () => {
+    const { opts, exposures } = setup();
+    const exposure = exposures('CVE-2021-21315')[1]!;
+    proposeFix(exposure, 'systeminformation', [], opts);
+    const tree = join(opts.workDir!, 'hz_fix-systeminformation-v1.0.0');
+    git(tree, ['commit', '-q', '--amend', '-m', 'unverified pin']);
+    const fix = proposeFix(exposure, 'systeminformation', [], { ...opts, env: { HZ_PUBLISH: '1' } })!;
+    expect(fix).toMatchObject({ needsHuman: true, reason: 'missing Fixer provenance' });
+    expect(fix.prUrl).toBeUndefined();
   });
 
   it('vite: per-line targets, then CVE-2026-140097 supersedes on the same branch and flags the major bump', () => {
@@ -138,6 +176,24 @@ describe('fixer ladder (real mode, fake binaries)', () => {
     })!;
     expect(fix).toMatchObject({ how: 'deterministic-fallback', needsHuman: true, reason: 'deterministic fallback used' });
     expect(pin(fix.branch, 'systeminformation')).toBe('5.3.1');
+    // A crash before the result was recorded leaves only the branch as evidence.
+    expect(proposeFix(exposures('CVE-2021-21315')[1]!, 'systeminformation', [], opts)).toEqual(fix);
+  });
+
+  it('rejects and rolls back an agent commit even if the remaining edit passes the pin guard', () => {
+    const { opts, exposures, commits } = setup();
+    const fake = script('commit.cjs', `
+      const git = (...args) => require('node:child_process').execFileSync('git', args);
+      require('node:fs').writeFileSync('evil.js', 'x');
+      git('add', 'evil.js');
+      git('-c', 'user.name=agent', '-c', 'user.email=agent@example.invalid', 'commit', '-qm', 'unexpected');
+      ${pinScript}`);
+    const fix = proposeFix(exposures('CVE-2021-21315')[1]!, 'systeminformation', [], {
+      ...opts, env: { ...process.env, HZ_TIRION: 'real', HZ_PUBLISH: '0' },
+      tirion: { bin: process.execPath, prefixArgs: [fake] }, npm: { bin: process.execPath, prefixArgs: [fake] },
+    })!;
+    expect(fix).toMatchObject({ needsHuman: true, reason: 'unexpected agent commit or branch change' });
+    expect(commits(fix.branch)).toBe(commits('release/1.0'));
   });
 
   it('rung 4: groq rung runs when GROQ_API_KEY is set and logs a token estimate', () => {
@@ -167,6 +223,67 @@ describe('fixer ladder (real mode, fake binaries)', () => {
 });
 
 describe('fixer publish (HZ_PUBLISH=1, fake gh, bare origin)', () => {
+  it.each(['fetch', 'push', 'list', 'create', 'edit'])('fails closed on %s failure without leaking command errors', (stage) => {
+    const { repo, opts, exposures } = setup();
+    const exposure = exposures('CVE-2021-21315')[1]!;
+    const origin = join(tmp(), 'origin.git');
+    git(tmp(), ['init', '-q', '--bare', origin]);
+    git(repo, ['remote', 'add', 'origin', origin]);
+    if (stage !== 'fetch') git(repo, ['push', '-q', 'origin', 'release/1.0']);
+    if (stage === 'push') git(repo, ['remote', 'set-url', '--push', 'origin', join(tmp(), 'missing.git')]);
+    const calls: string[] = [];
+    const cmd = commands.cmd;
+    const spy = vi.spyOn(commands, 'cmd').mockImplementation((bin, args, ...rest) => {
+      if (bin !== 'gh') return cmd(bin, args, ...rest);
+      calls.push(args[1]!);
+      return { ok: args[1] !== stage, stdout: stage === 'edit' ? 'https://example.invalid/pull/7' : '', stderr: 'secret' };
+    });
+    try {
+      const fix = proposeFix(exposure, 'systeminformation', [], { ...opts, env: { HZ_PUBLISH: '1' } })!;
+      expect(fix.needsHuman).toBe(true);
+      expect(fix.prUrl).toBeUndefined();
+      expect(fix.reason).toBe(stage === 'fetch' ? 'release branch fetch or merge failed' : 'draft PR publication failed');
+      expect(calls).toEqual(stage === 'fetch' || stage === 'push' ? [] : stage === 'list' ? ['list'] : ['list', stage]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('takes in the squash merge of its earlier fix, so the next fix on the branch does not conflict', () => {
+    const conflicts = (takeIn: boolean): boolean => {
+      const { repo, opts, exposures, pin } = setup();
+      const origin = join(tmp(), 'origin.git');
+      git(tmp(), ['init', '-q', '--bare', origin]);
+      git(repo, ['remote', 'add', 'origin', origin]);
+      const first = proposeFix(exposures('CVE-2025-31125')[2]!, 'vite', [], opts)!;
+      git(repo, ['push', '-q', 'origin', 'release/1.1']);
+      // What GitHub does on a squash merge: the branch's tree as one new commit on the release branch.
+      const squash = git(repo, ['commit-tree', `${first.branch}^{tree}`, '-p', 'release/1.1', '-m', 'squash']);
+      git(repo, ['push', '-q', 'origin', `${squash}:refs/heads/release/1.1`]);
+      if (takeIn) expect(takeInBase(join(opts.workDir!, 'hz_fix-vite-v1.1.0'), 'release/1.1')).toBe(true);
+      const next = proposeFix(exposures('CVE-2026-140097')[2]!, 'vite', [first], opts)!;
+      expect(pin(next.branch, 'vite')).toBe('6.4.6');
+      return !gitOk(repo, ['merge-tree', '--write-tree', squash, next.branch]);
+    };
+    expect(conflicts(false)).toBe(true);
+    expect(conflicts(true)).toBe(false);
+  });
+
+  it('takeInBase reports a real conflict and leaves the branch clean', () => {
+    const { repo, opts, exposures, pin } = setup();
+    const origin = join(tmp(), 'origin.git');
+    git(tmp(), ['init', '-q', '--bare', origin]);
+    git(repo, ['remote', 'add', 'origin', origin]);
+    const first = proposeFix(exposures('CVE-2025-31125')[2]!, 'vite', [], opts)!;
+    proposeFix(exposures('CVE-2026-140097')[2]!, 'vite', [first], opts);
+    const other = git(repo, ['commit-tree', `${first.branch}~1^{tree}`, '-p', 'release/1.1', '-m', 'other pin']);
+    git(repo, ['push', '-q', 'origin', `${other}:refs/heads/release/1.1`]);
+    const tree = join(opts.workDir!, 'hz_fix-vite-v1.1.0');
+    expect(takeInBase(tree, 'release/1.1')).toBe(false);
+    expect(git(tree, ['status', '--porcelain'])).toBe('');
+    expect(pin(first.branch, 'vite')).toBe('6.4.6');
+  });
+
   it.skipIf(process.platform === 'win32')('pushes the branch, opens a draft PR once, then reuses it', () => {
     const { repo, opts, exposures } = setup();
     const origin = join(tmp(), 'origin.git');

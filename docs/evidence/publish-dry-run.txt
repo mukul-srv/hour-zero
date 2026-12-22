@@ -1,0 +1,55 @@
+Publishing dry run, 2026-12-22, about 6.5 minutes. NOT the unattended run: replay speedup 1000, three feed items (replay-03, 04, 08).
+Commit 02bc35f, started through src/unattended.ts. Real Tirion (qwen2.5:3b), real draft PRs, real SonarQube Cloud gate, real merges.
+Run on throwaway lines release/9.0 (= v1.0.0) and release/9.1 (= v1.1.0) of hour-zero-sample-app, so release/1.0 and release/1.1 stay untouched.
+Result: 5 fixes, all landed by the first Tirion rung; 5 gates OK; 4 merged on GitHub; the major bump (PR 5) was left for a human.
+
+== steps.log ==
+2026-12-22T13:13:06.623Z start run dry-2 t0=2026-12-22T13:13:06.622Z
+2026-12-22T13:13:07.243Z watcher heartbeat (waiting for replay-03)
+2026-12-22T13:13:10.291Z scribe hourly tick
+2026-12-22T13:13:12.041Z watcher new CVE-2021-21315 (CVE-2021-21315)
+2026-12-22T13:13:12.746Z archaeologist exposure exposure:CVE-2021-21315:v9.0.0
+2026-12-22T13:13:12.750Z archaeologist exposure exposure:CVE-2021-21315:v9.1.0
+2026-12-22T13:13:54.156Z fixer fix fix:CVE-2021-21315:v9.0.0
+2026-12-22T13:14:12.190Z verifier gate gate:CVE-2021-21315:v9.0.0
+2026-12-22T13:14:19.941Z verifier merge merge:CVE-2021-21315:v9.0.0
+2026-12-22T13:14:19.947Z watcher new CVE-2025-31125 (CVE-2025-31125)
+2026-12-22T13:14:20.619Z archaeologist exposure exposure:CVE-2025-31125:v9.0.0
+2026-12-22T13:14:20.622Z archaeologist exposure exposure:CVE-2025-31125:v9.1.0
+2026-12-22T13:14:54.857Z fixer fix fix:CVE-2025-31125:v9.0.0
+2026-12-22T13:15:10.787Z orchestrator note omega:CVE-2021-21315
+2026-12-22T13:15:42.959Z verifier gate gate:CVE-2025-31125:v9.0.0
+2026-12-22T13:15:50.142Z verifier merge merge:CVE-2025-31125:v9.0.0
+2026-12-22T13:16:34.882Z fixer fix fix:CVE-2025-31125:v9.1.0
+2026-12-22T13:17:22.977Z verifier gate gate:CVE-2025-31125:v9.1.0
+2026-12-22T13:17:30.641Z verifier merge merge:CVE-2025-31125:v9.1.0
+2026-12-22T13:17:30.653Z watcher new CVE-2026-140097 (CVE-2026-140097)
+2026-12-22T13:17:31.330Z archaeologist exposure exposure:CVE-2026-140097:v9.0.0
+2026-12-22T13:17:31.333Z archaeologist exposure exposure:CVE-2026-140097:v9.1.0
+2026-12-22T13:18:01.352Z fixer fix fix:CVE-2026-140097:v9.0.0
+2026-12-22T13:18:18.586Z orchestrator note omega:CVE-2025-31125
+2026-12-22T13:18:19.152Z verifier gate gate:CVE-2026-140097:v9.0.0
+2026-12-22T13:19:01.675Z fixer fix fix:CVE-2026-140097:v9.1.0
+2026-12-22T13:19:19.185Z verifier gate gate:CVE-2026-140097:v9.1.0
+2026-12-22T13:19:25.481Z verifier merge merge:CVE-2026-140097:v9.1.0
+2026-12-22T13:19:40.153Z orchestrator note omega:CVE-2026-140097
+2026-12-22T13:19:40.174Z scribe final tick: chain valid
+
+== fix, gate and merge entries of ledger.jsonl ==
+{"seq":6,"recordedAt":"2026-12-22T13:13:54.153Z","runId":"dry-2","actor":"fixer","type":"fix","advisoryId":"CVE-2021-21315","payload":{"step":"fix:CVE-2021-21315:v9.0.0","advisoryId":"CVE-2021-21315","tag":"v9.0.0","branch":"hz/fix-systeminformation-v9.0.0","prUrl":"https://github.com/mukul-srv/hour-zero-sample-app/pull/2","tirionRunId":"tirion-810bd5fab6d8","diffStat":"package-lock.json | 32 ++++++++++++++++++++++++++------\n package.json      |  6 +++---\n 2 files changed, 29 insertions(+), 9 deletions(-)","how":"tirion","needsHuman":false},"prevHash":"2c91b7885f9c9ea1bf72e1aa059aaefa5bfb22b4a93074595d05d33fd491cd32","hash":"fa9604db48730f297d55c43d123cf8c26f54696d8c1ffd919d696421508cdcc7"}
+{"seq":7,"recordedAt":"2026-12-22T13:14:12.187Z","runId":"dry-2","actor":"verifier","type":"gate","advisoryId":"CVE-2021-21315","payload":{"step":"gate:CVE-2021-21315:v9.0.0","tag":"v9.0.0","prRef":"https://github.com/mukul-srv/hour-zero-sample-app/pull/2","testsPassed":true,"sonarGate":"OK","mergeAllowed":true,"checkedAt":"2026-12-22T13:13:54.157Z"},"prevHash":"fa9604db48730f297d55c43d123cf8c26f54696d8c1ffd919d696421508cdcc7","hash":"84cdb1ccefd1250c763f73e81b5a90058f4208b6c1cc257f25cb12a014feb473"}
+{"seq":8,"recordedAt":"2026-12-22T13:14:19.939Z","runId":"dry-2","actor":"verifier","type":"merge","advisoryId":"CVE-2021-21315","payload":{"step":"merge:CVE-2021-21315:v9.0.0","tag":"v9.0.0","prRef":"https://github.com/mukul-srv/hour-zero-sample-app/pull/2","mergeAllowed":true,"merged":true,"how":"github"},"prevHash":"84cdb1ccefd1250c763f73e81b5a90058f4208b6c1cc257f25cb12a014feb473","hash":"7dcc3a77695363e6f5c6bc5518be9be32041b7f6d6efd05986b390fdc4b06360"}
+{"seq":12,"recordedAt":"2026-12-22T13:14:54.854Z","runId":"dry-2","actor":"fixer","type":"fix","advisoryId":"CVE-2025-31125","payload":{"step":"fix:CVE-2025-31125:v9.0.0","advisoryId":"CVE-2025-31125","tag":"v9.0.0","branch":"hz/fix-vite-v9.0.0","prUrl":"https://github.com/mukul-srv/hour-zero-sample-app/pull/3","tirionRunId":"tirion-06f1c3b55d60","diffStat":"package-lock.json | 1058 ++++++++++++++++++++++++++++++++++++++++++++++++++++-\n package.json      |    6 +-\n 2 files changed, 1052 insertions(+), 12 deletions(-)","how":"tirion","needsHuman":false},"prevHash":"fb7b1fbfccba52b2262e46e9bd79cb657dcfede9f5b7d72686c7e9cb2e1585d0","hash":"19df362c1d82310db6f4c952777cce84274531d30fb87c95f42876210b453cb2"}
+{"seq":14,"recordedAt":"2026-12-22T13:15:42.957Z","runId":"dry-2","actor":"verifier","type":"gate","advisoryId":"CVE-2025-31125","payload":{"step":"gate:CVE-2025-31125:v9.0.0","tag":"v9.0.0","prRef":"https://github.com/mukul-srv/hour-zero-sample-app/pull/3","testsPassed":true,"sonarGate":"OK","mergeAllowed":true,"checkedAt":"2026-12-22T13:14:54.858Z"},"prevHash":"484763ff3a04b54ba4ab7e8f0f71298a7470a39f30156d3c2a395a396b2529c4","hash":"c5ebd5d732610b13c7864e01de607554fa621a3d8113638ec085aa524200800f"}
+{"seq":15,"recordedAt":"2026-12-22T13:15:50.133Z","runId":"dry-2","actor":"verifier","type":"merge","advisoryId":"CVE-2025-31125","payload":{"step":"merge:CVE-2025-31125:v9.0.0","tag":"v9.0.0","prRef":"https://github.com/mukul-srv/hour-zero-sample-app/pull/3","mergeAllowed":true,"merged":true,"how":"github"},"prevHash":"c5ebd5d732610b13c7864e01de607554fa621a3d8113638ec085aa524200800f","hash":"4a9b01692f00a91d48f2fef574bd32030ac912526716a57282a70466127265f0"}
+{"seq":16,"recordedAt":"2026-12-22T13:16:34.880Z","runId":"dry-2","actor":"fixer","type":"fix","advisoryId":"CVE-2025-31125","payload":{"step":"fix:CVE-2025-31125:v9.1.0","advisoryId":"CVE-2025-31125","tag":"v9.1.0","branch":"hz/fix-vite-v9.1.0","prUrl":"https://github.com/mukul-srv/hour-zero-sample-app/pull/4","tirionRunId":"tirion-71f0b8896913","diffStat":"package-lock.json | 1096 ++++++++++++++++++++++++++++++++++++++++++++++++++++-\n package.json      |    4 +-\n 2 files changed, 1093 insertions(+), 7 deletions(-)","how":"tirion","needsHuman":false},"prevHash":"4a9b01692f00a91d48f2fef574bd32030ac912526716a57282a70466127265f0","hash":"5b07592e60c080cf2f726e1c48249c08c1223e374382507cfee045eab1bbbeeb"}
+{"seq":17,"recordedAt":"2026-12-22T13:17:22.975Z","runId":"dry-2","actor":"verifier","type":"gate","advisoryId":"CVE-2025-31125","payload":{"step":"gate:CVE-2025-31125:v9.1.0","tag":"v9.1.0","prRef":"https://github.com/mukul-srv/hour-zero-sample-app/pull/4","testsPassed":true,"sonarGate":"OK","mergeAllowed":true,"checkedAt":"2026-12-22T13:16:34.883Z"},"prevHash":"5b07592e60c080cf2f726e1c48249c08c1223e374382507cfee045eab1bbbeeb","hash":"494856c14089faf77378e85e81617a7b55fded25f25e0c7b04a866604195a39c"}
+{"seq":18,"recordedAt":"2026-12-22T13:17:30.638Z","runId":"dry-2","actor":"verifier","type":"merge","advisoryId":"CVE-2025-31125","payload":{"step":"merge:CVE-2025-31125:v9.1.0","tag":"v9.1.0","prRef":"https://github.com/mukul-srv/hour-zero-sample-app/pull/4","mergeAllowed":true,"merged":true,"how":"github"},"prevHash":"494856c14089faf77378e85e81617a7b55fded25f25e0c7b04a866604195a39c","hash":"b6c3bc332d26f5b078724f81c32ff8b03117fb5272a23143af903dcb5a475d33"}
+{"seq":22,"recordedAt":"2026-12-22T13:18:01.349Z","runId":"dry-2","actor":"fixer","type":"fix","advisoryId":"CVE-2026-140097","payload":{"step":"fix:CVE-2026-140097:v9.0.0","advisoryId":"CVE-2026-140097","tag":"v9.0.0","branch":"hz/fix-vite-v9.0.0","supersedes":"CVE-2025-31125:v9.0.0","prUrl":"https://github.com/mukul-srv/hour-zero-sample-app/pull/5","tirionRunId":"tirion-43fb679f259f","diffStat":"package-lock.json | 1175 ++++++++++++++++++++++++++++++++++++++++++++++++++++-\n package.json      |    6 +-\n 2 files changed, 1169 insertions(+), 12 deletions(-)","how":"tirion","needsHuman":true,"reason":"major bump, no backport"},"prevHash":"f464483beb116a26665b64b3205dc8f0fd149873b482e211e8cd6947b4a8688b","hash":"f8ce1b5d731bce60517af3a2ba040c9058cf465e9d7770843f115fe699cd0e0a"}
+{"seq":24,"recordedAt":"2026-12-22T13:18:19.148Z","runId":"dry-2","actor":"verifier","type":"gate","advisoryId":"CVE-2026-140097","payload":{"step":"gate:CVE-2026-140097:v9.0.0","tag":"v9.0.0","prRef":"https://github.com/mukul-srv/hour-zero-sample-app/pull/5","testsPassed":true,"sonarGate":"OK","mergeAllowed":false,"checkedAt":"2026-12-22T13:18:01.353Z"},"prevHash":"26e1c03cf9ab7cfb2a926cd510e0dd64fe87471b1804cfc2ae3221a4145c2d9a","hash":"86c931deadefab605a09dcca0c9c5ac8528999f09029029117281f925e105f60"}
+{"seq":25,"recordedAt":"2026-12-22T13:19:01.672Z","runId":"dry-2","actor":"fixer","type":"fix","advisoryId":"CVE-2026-140097","payload":{"step":"fix:CVE-2026-140097:v9.1.0","advisoryId":"CVE-2026-140097","tag":"v9.1.0","branch":"hz/fix-vite-v9.1.0","supersedes":"CVE-2025-31125:v9.1.0","prUrl":"https://github.com/mukul-srv/hour-zero-sample-app/pull/6","tirionRunId":"tirion-f730a3fa7f87","diffStat":"package-lock.json | 1147 ++++++++++++++++++++++++++++++++++++++++++++++++++++-\n package.json      |    4 +-\n 2 files changed, 1144 insertions(+), 7 deletions(-)","how":"tirion","needsHuman":false},"prevHash":"86c931deadefab605a09dcca0c9c5ac8528999f09029029117281f925e105f60","hash":"0b0353c2d11813bb66670710a940c98a4cf80641315a2133b50f097e7ef872a9"}
+{"seq":26,"recordedAt":"2026-12-22T13:19:19.182Z","runId":"dry-2","actor":"verifier","type":"gate","advisoryId":"CVE-2026-140097","payload":{"step":"gate:CVE-2026-140097:v9.1.0","tag":"v9.1.0","prRef":"https://github.com/mukul-srv/hour-zero-sample-app/pull/6","testsPassed":true,"sonarGate":"OK","mergeAllowed":true,"checkedAt":"2026-12-22T13:19:01.676Z"},"prevHash":"0b0353c2d11813bb66670710a940c98a4cf80641315a2133b50f097e7ef872a9","hash":"067910f3bc8f974564c14c57bf61ab4d414aa6223ed31ab4780f398d312a1ef9"}
+{"seq":27,"recordedAt":"2026-12-22T13:19:25.479Z","runId":"dry-2","actor":"verifier","type":"merge","advisoryId":"CVE-2026-140097","payload":{"step":"merge:CVE-2026-140097:v9.1.0","tag":"v9.1.0","prRef":"https://github.com/mukul-srv/hour-zero-sample-app/pull/6","mergeAllowed":true,"merged":true,"how":"github"},"prevHash":"067910f3bc8f974564c14c57bf61ab4d414aa6223ed31ab4780f398d312a1ef9","hash":"c965ae4a3255643c7215b89ee86b074e7a36f911d8a1db0d8dbd44d83d45ae52"}
+
+== verify-ledger ==
+ledger OK: 31 entries

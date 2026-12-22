@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchKev } from '../src/feed/kev.js';
 import { fetchOsv } from '../src/feed/osv.js';
-import { summarise } from '../src/llm/ollama.js';
+import { ollamaBase, summarise } from '../src/llm/ollama.js';
 
 const reply = (body: unknown, ok = true): Response => ({ ok, status: ok ? 200 : 500, json: () => Promise.resolve(body) }) as Response;
 const mockFetch = (r: Response | Error): void => {
@@ -27,6 +27,11 @@ describe('kev and osv', () => {
 });
 
 describe('summarise', () => {
+  it('accepts OLLAMA_HOST with or without a scheme', () => {
+    expect(ollamaBase({})).toBe('http://127.0.0.1:11434');
+    expect(ollamaBase({ OLLAMA_HOST: '127.0.0.1:9' })).toBe('http://127.0.0.1:9');
+    expect(ollamaBase({ OLLAMA_HOST: 'https://h' })).toBe('https://h');
+  });
   it('returns the fallback without a model', async () => {
     expect(await summarise('p', 'fb', {})).toBe('fb');
   });

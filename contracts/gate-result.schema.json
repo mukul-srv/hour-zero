@@ -5,6 +5,7 @@
   "required": ["prRef", "testsPassed", "sonarGate", "mergeAllowed", "checkedAt"],
   "properties": {
     "prRef": { "type": "string" },
+    "headSha": { "type": "string" },
     "testsPassed": { "type": "boolean" },
     "sonarGate": { "enum": ["OK", "ERROR", "NONE"] },
     "mergeAllowed": { "type": "boolean" },

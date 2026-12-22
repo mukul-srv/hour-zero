@@ -8,6 +8,10 @@ export interface DeadlineRule {
 
 /** A template, not legal advice: check current guidance before relying on the numbers. */
 export interface ClockTemplate {
+  /** Where the numbers come from, when they were checked, and their limits (including deadlines that do not run from awareness). */
+  source?: string[];
+  checkedOn?: string;
+  notes?: string[];
   deadlines: DeadlineRule[];
 }
 

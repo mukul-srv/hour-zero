@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { FixResult, GateResult } from '../src/contracts/types.js';
 import { analyseAll } from '../src/crew/archaeologist.js';
 import { proposeFix } from '../src/crew/fixer.js';
@@ -81,6 +81,31 @@ describe('sonar gate', () => {
     expect(delays.slice(0, 3)).toEqual([1, 2, 4]);
   });
 
+  it.each(['abc', '-5', '', 'Infinity'])('an invalid wait or poll value (%s) falls back to the default and ends as NONE', async (bad) => {
+    const fetchImpl = (async () => new Response('{}', { status: 200 })) as typeof fetch;
+    let sleeps = 0;
+    const sleep = async (): Promise<void> => {
+      if (++sleeps > 3) throw new Error('polling never ends');
+    };
+    const env = { ...sonarEnv('http://x'), HZ_SONAR_WAIT_MS: bad, HZ_SONAR_POLL_MS: bad };
+    expect(await readQualityGate(PR, { env, fetchImpl, sleep })).toBe('NONE');
+    expect(sleeps).toBe(0);
+  });
+
+  it('checks again at the deadline when the next backoff would overshoot it', async () => {
+    let now = 0;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    try {
+      const env = { ...sonarEnv('http://x'), HZ_SONAR_WAIT_MS: '180000', HZ_SONAR_POLL_MS: '15000' };
+      const fetchImpl = async () => Response.json(now >= 150000 ? { projectStatus: { status: 'OK' } } : {});
+      const sleep = async (ms: number) => { now += ms; };
+      expect(await readQualityGate(PR, { env, fetchImpl, sleep })).toBe('OK');
+      expect(now).toBe(180000);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('polls while the analysis is missing, up to HZ_SONAR_WAIT_MS', async () => {
     let calls = 0;
     const fetchImpl = (async () => {
@@ -113,7 +138,7 @@ describe('verifier', () => {
       const local = await verifyFix(fix, new Date(), { env, sampleDir: repo, workDir });
       expect(local).toMatchObject({ prRef: fix.branch, testsPassed: true, sonarGate: 'NONE', mergeAllowed: false }); // no PR = no gate
       const published = await verifyFix({ ...fix, prUrl: PR }, new Date(), { env, sampleDir: repo, workDir });
-      expect(published).toMatchObject({ testsPassed: true, sonarGate: 'OK', mergeAllowed: true });
+      expect(published).toMatchObject({ headSha: git(repo, ['rev-parse', fix.branch]), testsPassed: true, sonarGate: 'OK', mergeAllowed: true });
       const human = await verifyFix({ ...fix, prUrl: PR, needsHuman: true }, new Date(), { env, sampleDir: repo, workDir });
       expect(human.mergeAllowed).toBe(false);
     } finally {
@@ -162,6 +187,7 @@ describe('verifier', () => {
     const gate: GateResult = { prRef: PR, testsPassed: true, sonarGate: 'OK', mergeAllowed: true, checkedAt: new Date().toISOString() };
     expect(() => mergeFix(fix, { ...gate, mergeAllowed: false })).toThrow(/refused/);
     expect(() => mergeFix({ ...fix, needsHuman: true }, gate)).toThrow(/refused/);
+    expect(mergeFix(fix, gate, { env: { HZ_PUBLISH: '1' } })).toMatchObject({ merged: false, how: 'not-published' });
     expect(mergeFix(fix, gate, { env: {} })).toMatchObject({ merged: false, how: 'not-published' });
     expect(mergeFix({ ...fix, prUrl: 'mock://pull/b' }, { ...gate, prRef: 'mock://pull/b' })).toEqual({ merged: true, how: 'mock' });
   });
@@ -179,11 +205,12 @@ describe('mergeFix on GitHub (fake gh)', () => {
     chmodSync(join(bin, 'gh'), 0o755);
     const env = { ...process.env, PATH: `${bin}:${process.env['PATH'] ?? ''}`, HZ_PUBLISH: '1' };
     const fix: FixResult = { advisoryId: 'X', tag: 'v1.0.0', branch: 'b', tirionRunId: 't', diffStat: '', needsHuman: false, prUrl: PR };
-    const gate: GateResult = { prRef: PR, testsPassed: true, sonarGate: 'OK', mergeAllowed: true, checkedAt: new Date().toISOString() };
+    const gate: GateResult = { prRef: PR, headSha: 'tested', testsPassed: true, sonarGate: 'OK', mergeAllowed: true, checkedAt: new Date().toISOString() };
     expect(mergeFix(fix, gate, { env, cwd: tmp() })).toEqual({ merged: true, how: 'github' });
     expect(mergeFix(fix, gate, { env, cwd: tmp() })).toEqual({ merged: true, how: 'already-merged' });
     const calls = readFileSync(log, 'utf8');
     expect(calls).toMatch(/pr ready/);
+    expect(calls).toContain('--match-head-commit tested');
     expect(calls.match(/pr merge .* --squash/g)).toHaveLength(1);
   });
 });

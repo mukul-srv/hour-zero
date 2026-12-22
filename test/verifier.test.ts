@@ -68,6 +68,19 @@ describe('sonar gate', () => {
     }
   });
 
+  it('timeout reads NONE (never OK) and the poll delay doubles', async () => {
+    const fetchImpl = (async () => new Response('{}', { status: 200 })) as typeof fetch;
+    const delays: number[] = [];
+    const env = { ...sonarEnv('http://x'), HZ_SONAR_WAIT_MS: '50', HZ_SONAR_POLL_MS: '1' };
+    const sleep = async (ms: number): Promise<void> => {
+      delays.push(ms);
+      await new Promise((r) => setTimeout(r, ms));
+    };
+    expect(await readQualityGate(PR, { env, fetchImpl, sleep })).toBe('NONE');
+    expect(delays.length).toBeGreaterThan(2);
+    expect(delays.slice(0, 3)).toEqual([1, 2, 4]);
+  });
+
   it('polls while the analysis is missing, up to HZ_SONAR_WAIT_MS', async () => {
     let calls = 0;
     const fetchImpl = (async () => {

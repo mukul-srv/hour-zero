@@ -13,8 +13,37 @@ export interface AdvisoryRow {
   exposure: Array<{ tag: string; status: string; role?: string; resolvedVersion?: string; support?: string }>;
   fixes: Array<{ tag: string; prUrl?: string; needsHuman: boolean; reason?: string; supersedes?: string }>;
   gates: Array<{ tag: string; prRef: string; testsPassed: boolean; sonarGate: string; mergeAllowed: boolean; merged: boolean }>;
+  coverage: Array<{ tag: string; reachability: string; vendored: string; baseImages: string }>;
   human: string[];
 }
+
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj | undefined => (typeof v === 'object' && v !== null ? (v as Obj) : undefined);
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const few = (items: string[]): string => `${items.slice(0, 3).join(', ')}${items.length > 3 ? ` (+${items.length - 3} more)` : ''}`;
+
+/** Table cells for the optional static signals; a ledger written before they existed yields no row. */
+function coverageOf(p: Obj): AdvisoryRow['coverage'] {
+  const reach = obj(p['reachability']);
+  const vendored = obj(p['vendored']);
+  const base = obj(p['baseImages']);
+  if (reach === undefined && vendored === undefined && base === undefined) return [];
+  const files = list(reach?.['files']).map(String);
+  const copies = list(vendored?.['copies']).map((c) => `${String(obj(c)?.['path'])}@${String(obj(c)?.['version'])}`);
+  const images = list(base?.['images']).map((i) => `${String(obj(i)?.['image'])}${obj(i)?.['pinned'] === true ? '' : ' (unpinned)'} in ${String(obj(i)?.['dockerfile'])}`);
+  return [
+    {
+      tag: str(p['tag']) ?? '?',
+      reachability: [str(reach?.['signal']) ?? '-', few(files)].filter(Boolean).join(': '),
+      vendored: copies.length > 0 ? few(copies) : (str(vendored?.['result']) ?? '-'),
+      baseImages: images.length > 0 ? images.join(', ') : base?.['result'] === 'listed' ? 'none listed' : (str(base?.['result']) ?? '-'),
+    },
+  ];
+}
+
+const COVERAGE_HEAD = ['Release', 'Import signal', 'Vendored copies', 'Base images'];
+const COVERAGE_NOTE = 'Static signals: the import signal is not call-graph proof, copies without package.json are not detected, base images are an inventory and not a CVE scan.';
+const cells = (c: AdvisoryRow['coverage'][number]): string[] => [c.tag, c.reachability, c.vendored, c.baseImages];
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
 
@@ -33,8 +62,13 @@ export function buildRows(entries: readonly LedgerEntry[], config: HzConfig, now
       exposure: mine.filter((e) => e.type === 'exposure').map((e) => ({ tag: str(e.payload['tag']) ?? '?', status: str(e.payload['status']) ?? '?', ...opt('role', e.payload['role']), ...opt('resolvedVersion', e.payload['resolvedVersion']), ...opt('support', e.payload['support']) })),
       fixes: mine.filter((e) => e.type === 'fix').map((e) => ({ tag: str(e.payload['tag']) ?? '?', ...opt('prUrl', e.payload['prUrl']), needsHuman: e.payload['needsHuman'] === true, ...opt('reason', e.payload['reason']), ...opt('supersedes', e.payload['supersedes']) })),
       gates: mine.filter((e) => e.type === 'gate').map((e) => ({ tag: str(e.payload['tag']) ?? '?', prRef: str(e.payload['prRef']) ?? '', testsPassed: e.payload['testsPassed'] === true, sonarGate: str(e.payload['sonarGate']) ?? 'NONE', mergeAllowed: e.payload['mergeAllowed'] === true, merged: merged.has(str(e.payload['prRef'])) })),
+      coverage: mine.filter((e) => e.type === 'exposure').flatMap((e) => coverageOf(e.payload)),
       human: [],
     };
+    for (const e of mine.filter((x) => x.type === 'exposure')) {
+      const n = list(obj(e.payload['vendored'])?.['copies']).length;
+      if (n > 0) row.human.push(`${str(e.payload['tag']) ?? '?'}: ${n} vendored ${n === 1 ? 'copy' : 'copies'} at an affected version, no automatic fix`);
+    }
     for (const f of row.fixes) if (f.needsHuman) row.human.push(`${f.tag}: fix needs a human (${f.reason ?? 'unspecified'})`);
     for (const g of row.gates) if (!g.mergeAllowed) row.human.push(`${g.tag}: merge blocked (tests ${g.testsPassed ? 'pass' : 'fail'}, gate ${g.sonarGate})`);
     for (const x of row.exposure) if (x.status === 'unknown') row.human.push(`${x.tag}: exposure unknown`);
@@ -58,6 +92,11 @@ export function renderMarkdown(rows: readonly AdvisoryRow[], now: Date): string 
     out.push('', `## ${r.advisoryId} (${r.package})`, '', r.summary, '', `Awareness: ${r.awarenessAt}`, '');
     out.push('| Release | Exposure | Role | Resolved | Support |', '|---|---|---|---|---|');
     for (const x of r.exposure) out.push(`| ${x.tag} | ${x.status} | ${x.role ?? '-'} | ${x.resolvedVersion ?? '-'} | ${x.support ?? '-'} |`);
+    if (r.coverage.length > 0) {
+      out.push('', `| ${COVERAGE_HEAD.join(' | ')} |`, '|---|---|---|---|');
+      for (const c of r.coverage) out.push(`| ${cells(c).map((v) => v.replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ')).join(' | ')} |`);
+      out.push('', COVERAGE_NOTE);
+    }
     out.push('', '| Fix PR | Tag | Needs human | Note |', '|---|---|---|---|');
     for (const f of r.fixes) out.push(`| ${f.prUrl ?? '-'} | ${f.tag} | ${f.needsHuman ? 'yes' : 'no'} | ${[f.reason, f.supersedes === undefined ? undefined : `supersedes ${f.supersedes}`].filter(Boolean).join('; ') || '-'} |`);
     out.push('', '| Gate | Tag | Tests | Sonar | Merge allowed | Merged |', '|---|---|---|---|---|---|');
@@ -76,6 +115,7 @@ export function renderHtml(rows: readonly AdvisoryRow[], now: Date, root: string
   for (const r of rows) {
     parts.push(`<h2>${esc(r.advisoryId)} (${esc(r.package)})</h2><p>${esc(r.summary)}</p><p>Awareness: ${esc(r.awarenessAt)}</p>`);
     parts.push(table(['Release', 'Exposure', 'Role', 'Resolved', 'Support'], r.exposure.map((x) => [esc(x.tag), esc(x.status), esc(x.role ?? '-'), esc(x.resolvedVersion ?? '-'), esc(x.support ?? '-')])));
+    if (r.coverage.length > 0) parts.push(table(COVERAGE_HEAD, r.coverage.map((c) => cells(c).map(esc))), `<p>${esc(COVERAGE_NOTE)}</p>`);
     parts.push(table(['Fix PR', 'Tag', 'Needs human', 'Note'], r.fixes.map((f) => [esc(f.prUrl ?? '-'), esc(f.tag), f.needsHuman ? '<span class="bad">yes</span>' : 'no', esc([f.reason, f.supersedes === undefined ? undefined : `supersedes ${f.supersedes}`].filter(Boolean).join('; ') || '-')])));
     parts.push(table(['Gate', 'Tag', 'Tests', 'Sonar', 'Merge allowed', 'Merged'], r.gates.map((g) => [esc(g.prRef), esc(g.tag), g.testsPassed ? 'pass' : 'fail', esc(g.sonarGate), g.mergeAllowed ? 'yes' : '<span class="bad">no</span>', g.merged ? 'yes' : 'no'])));
     parts.push(`<p><strong>Needs a human:</strong> ${r.human.length === 0 ? 'nothing' : ''}</p>${r.human.length === 0 ? '' : `<ul>${r.human.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>`}`);

@@ -28,6 +28,47 @@
         "requiresMajor": { "type": "boolean" },
         "noBackport": { "type": "boolean" }
       }
+    },
+    "reachability": {
+      "type": "object",
+      "required": ["signal", "files", "note"],
+      "properties": {
+        "signal": { "enum": ["imported", "not-imported", "unknown"] },
+        "files": { "type": "array", "items": { "type": "string" } },
+        "note": { "type": "string" }
+      }
+    },
+    "vendored": {
+      "type": "object",
+      "required": ["result", "copies", "note"],
+      "properties": {
+        "result": { "enum": ["found", "none-found", "unknown"] },
+        "copies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path", "version"],
+            "properties": { "path": { "type": "string" }, "version": { "type": "string" } }
+          }
+        },
+        "note": { "type": "string" }
+      }
+    },
+    "baseImages": {
+      "type": "object",
+      "required": ["result", "images", "note"],
+      "properties": {
+        "result": { "enum": ["listed", "unknown"] },
+        "images": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["dockerfile", "image", "pinned"],
+            "properties": { "dockerfile": { "type": "string" }, "image": { "type": "string" }, "pinned": { "type": "boolean" } }
+          }
+        },
+        "note": { "type": "string" }
+      }
     }
   }
 }

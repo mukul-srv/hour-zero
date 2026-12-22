@@ -50,6 +50,10 @@ export interface ExposureReport {            // archaeologist -> fixer
   evidence: { lockfilePath: string; commit: string; entryPath?: string; note?: string };
   support: 'supported' | 'end-of-support';
   fixHint?: { targetVersion: string; requiresMajor: boolean; noBackport?: boolean };
+  // Optional static signals. None of them changes status or fixHint. See docs/LIMITS.md.
+  reachability?: { signal: 'imported' | 'not-imported' | 'unknown'; files: string[]; note: string };   // import signal, not call-graph proof
+  vendored?: { result: 'found' | 'none-found' | 'unknown'; copies: Array<{ path: string; version: string }>; note: string };  // no automatic fix
+  baseImages?: { result: 'listed' | 'unknown'; images: Array<{ dockerfile: string; image: string; pinned: boolean }>; note: string };  // inventory, not a CVE scan
 }
 
 export interface FixResult {                 // fixer -> verifier

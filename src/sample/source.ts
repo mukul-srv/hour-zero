@@ -4,12 +4,15 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from '../config.js';
 import { resolveBin } from './bin.js';
+import { readTree, type TreeFile } from './git.js';
 
 export interface LockPackage {
   version?: string;
   dev?: boolean;
   devOptional?: boolean;
   optional?: boolean;
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
 }
 
 export interface Lockfile {
@@ -25,7 +28,17 @@ export interface LockfileAtTag {
 
 export interface LockfileSource {
   read(tag: string): LockfileAtTag | undefined;
+  /** JS/TS, package.json and Dockerfiles at the tag. Absent or undefined = the tree cannot be read. */
+  files?(tag: string): TreeFile[] | undefined;
 }
+
+export const isScript = (path: string): boolean => /\.[cm]?[jt]sx?$/i.test(path);
+export const isPackageJson = (path: string): boolean => /(^|\/)package\.json$/.test(path);
+export const isDockerfile = (path: string): boolean => {
+  const file = path.slice(path.lastIndexOf('/') + 1);
+  return /^(Dockerfile|Containerfile)(\..+)?$|\.Dockerfile$/i.test(file) && !/\.dockerignore$/i.test(file);
+};
+const wanted = (path: string): boolean => !/(^|\/)node_modules\//.test(path) && (isScript(path) || isPackageJson(path) || isDockerfile(path));
 
 const git = (dir: string, args: string[]): string | undefined => {
   const r = spawnSync(resolveBin('git'), ['-C', dir, ...args], { encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -34,7 +47,14 @@ const git = (dir: string, args: string[]): string | undefined => {
 
 /** Reads `<tag>:package-lock.json` from a git clone of the sample app (`git show`, no checkout). */
 export function gitSource(repoDir: string): LockfileSource {
+  const trees = new Map<string, TreeFile[] | undefined>(); // by commit, so a moved tag is read again
   return {
+    files(tag) {
+      const commit = git(repoDir, ['rev-parse', '--verify', `${tag}^{commit}`])?.trim();
+      if (commit === undefined) return undefined;
+      if (!trees.has(commit)) trees.set(commit, readTree(repoDir, commit, wanted));
+      return trees.get(commit);
+    },
     read(tag) {
       const commit = git(repoDir, ['rev-parse', '--verify', `${tag}^{commit}`])?.trim();
       const text = commit === undefined ? undefined : git(repoDir, ['show', `${commit}:package-lock.json`]);

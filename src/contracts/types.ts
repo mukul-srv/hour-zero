@@ -54,6 +54,30 @@ export interface ExposureReport {
   evidence: { lockfilePath: string; commit: string; entryPath?: string; note?: string };
   support: 'supported' | 'end-of-support';
   fixHint?: { targetVersion: string; requiresMajor: boolean; noBackport?: boolean };
+  reachability?: Reachability;
+  vendored?: Vendored;
+  baseImages?: BaseImages;
+}
+
+/** Import signal from a text scan of first-party JS/TS. Not call-graph proof; never changes `status`. */
+export interface Reachability {
+  signal: 'imported' | 'not-imported' | 'unknown';
+  files: string[];
+  note: string;
+}
+
+/** package.json files outside node_modules that name the package at an affected version. */
+export interface Vendored {
+  result: 'found' | 'none-found' | 'unknown';
+  copies: Array<{ path: string; version: string }>;
+  note: string;
+}
+
+/** FROM images of the Dockerfiles at the tag. An inventory, not a CVE scan. */
+export interface BaseImages {
+  result: 'listed' | 'unknown';
+  images: Array<{ dockerfile: string; image: string; pinned: boolean }>;
+  note: string;
 }
 
 export interface FixResult {

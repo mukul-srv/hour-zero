@@ -12,6 +12,8 @@
     "diffStat": { "type": "string" },
     "needsHuman": { "type": "boolean" },
     "reason": { "type": "string" },
-    "supersedes": { "type": "string" }
+    "supersedes": { "type": "string" },
+    "how": { "type": "string" },
+    "tokenSpend": { "type": "number" }
   }
 }

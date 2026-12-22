@@ -18,6 +18,8 @@ export interface TirionRequest {
   cwd?: string;
   /** The pin change the prompt asks for. The mock applies it so the pipeline runs without Tirion. */
   edit?: { name: string; version: string };
+  /** Send the prompt as is, without the long safety rules (they confuse a 3B model given one exact command). */
+  exact?: boolean;
 }
 
 export interface TirionRun {
@@ -122,7 +124,7 @@ export function runTirion(request: TirionRequest, opts: TirionOptions = {}): Tir
   const bin = opts.bin ?? env['HZ_TIRION_BIN'] ?? 'tirion';
   const prefixArgs = opts.prefixArgs ?? (env['HZ_TIRION_ENTRY'] === undefined ? [] : [env['HZ_TIRION_ENTRY']]);
   const timeoutMs = opts.timeoutMs ?? Number(env['HZ_TIRION_TIMEOUT_MS'] ?? 15 * 60_000);
-  const r = spawnSync(resolveBin(bin, env), [...prefixArgs, '--prompt', fullPrompt(request.prompt)], {
+  const r = spawnSync(resolveBin(bin, env), [...prefixArgs, '--prompt', request.exact === true ? request.prompt : fullPrompt(request.prompt)], {
     cwd: request.cwd,
     encoding: 'utf8',
     timeout: timeoutMs,

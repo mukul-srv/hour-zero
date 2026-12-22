@@ -17,7 +17,17 @@ Real since the Person B phases (`docs/PLAN-B.md`):
 - **Verifier** runs the sample app tests on the fix branch and reads the SonarQube Cloud quality gate for the PR. It is the only code that merges, and only when tests pass, the gate is `OK` and no human is needed.
 - **Tirion wrapper** runs `tirion --prompt` headless with a timeout, or a deterministic mock (`HZ_TIRION` unset).
 
-Still a stub: the Omega agent shell in `src/crew/omega.ts`. Not verified against the live services: Tirion's output format and the Sonar PR analysis of the sample app. See `docs/OPEN-QUESTIONS.md` and `docs/LIMITS.md`.
+## What runs on Omega, Tirion and SonarQube (honest status)
+
+- **Omega (`@future-agi/omega-*`)**: exposure analysis runs as an Omega workflow with a checkpoint file (recipe 39); the 10-minute heartbeat and hourly Scribe tick come from the recipe 41 scheduler. The five roles are **not** yet separate Omega agents with `defineTeam` handoffs: the roles are deterministic code, and no handoff chain is logged. This was cut on schedule (`docs/DECISIONS.md`). Ledger, state file and step keys are the second line of defence for crash recovery.
+- **Tirion**: the Fixer calls `tirion --prompt` headless with one exact `npm install <pkg>@<ver> --save-exact --package-lock-only --ignore-scripts` command, then a diff guard (only `package.json` and `package-lock.json` may change). Ladder: Tirion, Tirion retry, 7b (only if measured fast enough), Groq (only if `GROQ_API_KEY` is set), deterministic fallback. The rung that worked is stored as `how` in the fix ledger entry. With the local 3B model, Tirion made no change in the dry run, so fixes land through the deterministic fallback and are marked `needsHuman`.
+- **SonarQube Cloud**: this repo is gated by it in CI. The Verifier reads the PR quality gate of the sample app; with no analysis the gate is `NONE` and nothing merges ("gate unavailable, merge blocked"). The sample app has no Sonar project yet (`docs/BLOCKERS.md` B5).
+- **Model**: `qwen2.5:3b` through Ollama, local. It is unreliable at edits, so code verifies every result.
+- **AI tools used to build this repo**: Tirion, Ollama (qwen2.5:3b), and Claude (via Claude Code / Tirion). Author to confirm.
+
+This is a readiness tool, not legal advice. Humans file anything with regulators.
+
+See `docs/OPEN-QUESTIONS.md` and `docs/LIMITS.md`.
 
 ## Setup
 

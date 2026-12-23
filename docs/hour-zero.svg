@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="268" viewBox="0 0 960 268" role="img" aria-labelledby="name subtitle">
+  <title id="name">Hour Zero</title>
+  <desc id="subtitle">Overnight vulnerability response. A clock rises over a horizon of release branches.</desc>
+  <defs>
+    <clipPath id="frame"><rect width="960" height="268" rx="18"/></clipPath>
+    <linearGradient id="sky" x2="1" y2="0.35">
+      <stop stop-color="#101d2c"/><stop offset=".62" stop-color="#132536"/><stop offset="1" stop-color="#19434b"/>
+    </linearGradient>
+    <linearGradient id="dawn" x2="0" y2="1">
+      <stop stop-color="#ffe1a5"/><stop offset="1" stop-color="#f49362"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="960" height="268" fill="url(#sky)"/>
+    <g transform="translate(768 168)">
+      <g fill="none" stroke="#77ead1">
+        <circle r="197" opacity=".14"/><circle r="164" opacity=".22"/>
+        <circle r="133" stroke-width="9" stroke-dasharray="2 11.93" opacity=".65"/>
+        <path d="M-147 0h28M-104-104l20 20M0-147v28M104-104L84-84M119 0h28" stroke-width="3"/>
+      </g>
+      <circle r="100" fill="url(#dawn)"/>
+      <path d="M0-78V0l50-36" stroke="#101d2c" stroke-width="7" stroke-linecap="round" fill="none"/>
+      <circle r="10" fill="#101d2c"/>
+    </g>
+    <path d="M500 197L614 157 692 177 768 186 864 130 960 156V268H500Z" fill="#19394a"/>
+    <path d="M475 205L638 184 709 209 851 163 960 187V268H475Z" fill="#101d2c"/>
+    <g fill="none" stroke="#77ead1" stroke-width="3">
+      <path d="M519 221H960M617 221Q630 221 651 200T685 179H960"/>
+      <path d="M747 221Q761 221 773 233T798 245H960" stroke="#ffd38b"/>
+    </g>
+    <g fill="#101d2c" stroke="#77ead1" stroke-width="4">
+      <circle cx="593" cy="221" r="6"/><circle cx="718" cy="179" r="6"/><circle cx="893" cy="221" r="6"/>
+      <circle cx="827" cy="245" r="6" stroke="#ffd38b"/>
+    </g>
+    <g font-family="Arial, sans-serif">
+      <text x="49" y="61" font-size="18" font-weight="bold" letter-spacing="4" fill="#77ead1">NIGHT SHIFT</text>
+      <text x="43" y="157" font-size="94" letter-spacing="-4" font-weight="bold" fill="#f5f8fb">Hour Zero</text>
+      <text x="49" y="213" font-size="26" fill="#d3e2eb">Overnight vulnerability response</text>
+    </g>
+  </g>
+</svg>

@@ -1,5 +1,7 @@
 # Progress log (IST)
 
+- 2026-12-23 15:23 IST: [unattended-2](../runs/unattended-2/) finished after 6 h 50 min 40 s. Verified 103 entries; four fixes merged, one major upgrade held. [Final status](FINAL-STATUS.md) supersedes earlier launch and credential notes.
+
 - 2026-12-22 18:50 IST: gaps closed on feat/close-gaps: local Tirion lands pins, 7b rung passed, Omega agents run, live mode run on the network, CRA deadlines checked, static coverage signals, restart drill. Publishing dry run: 5 PRs, 5 gates OK, 4 merges. See FINAL-STATUS.
 - 2026-12-22 16:52 IST: run unattended-1 STOPPED EARLY at the owner's request. Span 10:35:07Z to 11:20:07Z = 45 min of 6 h 40 min (not met); 12 ledger entries; verify-ledger OK; no fix, gate or merge. Copy in runs/unattended-1-partial. Owner starts a new run later.
 

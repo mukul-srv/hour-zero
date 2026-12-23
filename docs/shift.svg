@@ -16,7 +16,7 @@
     <g transform="translate(51 49)" stroke="#77ead1" stroke-width="3" fill="none">
       <circle r="21"/><path d="M0-14V0L11 6M-30 0h6M24 0h6"/>
     </g>
-    <text x="91" y="61" font-size="36" font-weight="700" letter-spacing="-1">Hour Zero</text>
+    <text x="91" y="60" font-family="Georgia, serif" font-size="34" fill="#fcf6e9">Release decisions</text>
     <text x="924" y="56" text-anchor="end" font-size="20" fill="#c3d3e2">23 Dec 2026  /  6 h 50 min unattended</text>
     <path d="M34 88H926" stroke="#37495c"/>
     <g font-size="19" fill="#c3d3e2" text-anchor="middle">

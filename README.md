@@ -1,4 +1,4 @@
-# Hour Zero
+# ![Hour Zero — Overnight vulnerability response](docs/hour-zero.svg)
 
 **A vulnerability lands. Which releases shipped it, what can we patch, and what still needs a person?**
 
@@ -47,6 +47,10 @@ The drill stops a real crew process mid-job and lets the supervisor restart it w
 To resume your own interrupted replay, repeat its command with the same `--run-id`. Choose a fresh ID to start over. **Never reuse `unattended-2`** or publish another replay to the sample release branches: the run already changed them.
 
 ## How the crew works
+
+![Watcher records awareness, Archaeologist checks releases, Fixer asks Tirion for a patch, and Verifier checks tests, SonarQube and review policy. Scribe reports both merges and holds.](docs/crew.svg)
+
+[Explore the architecture](docs/ARCHITECTURE.md) · [Inspect the data contracts](docs/CONTRACTS.md) · [Review the limits](docs/LIMITS.md)
 
 | Role | What it does | Where to inspect it |
 | --- | --- | --- |

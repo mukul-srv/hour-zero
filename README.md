@@ -10,9 +10,9 @@ Hour Zero checks each shipped release against an advisory, asks Tirion to prepar
 
 On 23 December 2026, Hour Zero replayed historical CISA KEV and OSV advisories against three tagged releases of [Halcyon Status](https://github.com/mukul-srv/hour-zero-sample-app). The feed was a replay. The GitHub pull requests, tests, SonarQube checks and merges were real.
 
-| Unattended time | Deliveries | Release checks | Verified ledger entries | Restarts |
-| --- | --- | --- | --- | --- |
-| 6 h 50 min 40 s | 10 → 9 distinct advisories | 27 | 103 | 0 |
+[![Release decisions: v1.0 merged #7 and #8 but held #10 for review. v1.1 merged #9 and #11. All five passed tests and SonarQube.](docs/shift.svg)](runs/unattended-2/morning-report.md)
+
+In **6 h 50 min 40 s** without a restart, the crew reduced 10 deliveries to 9 distinct advisories, checked 27 advisory–release pairs and recorded 103 verified ledger entries.
 
 **Four merged.** [#7](https://github.com/mukul-srv/hour-zero-sample-app/pull/7), [#8](https://github.com/mukul-srv/hour-zero-sample-app/pull/8), [#9](https://github.com/mukul-srv/hour-zero-sample-app/pull/9) and [#11](https://github.com/mukul-srv/hour-zero-sample-app/pull/11) passed tests and SonarQube on the exact commits checked. Tirion needed a retry on #9.
 

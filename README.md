@@ -1,26 +1,30 @@
 # ![Hour Zero — Overnight vulnerability response](docs/hour-zero.svg)
 
-**A vulnerability lands. Which releases shipped it, what can we patch, and what still needs a person?**
+<p align="center">
+  <strong><a href="runs/unattended-2/morning-report.md">Morning Report</a></strong> &nbsp; · &nbsp;
+  <a href="#quickstart">Quickstart</a> &nbsp; · &nbsp;
+  <a href="#how-the-crew-works">Architecture</a> &nbsp; · &nbsp;
+  <a href="runs/unattended-2/steps.log">Run log</a> &nbsp; · &nbsp;
+  <a href="https://sonarcloud.io/dashboard?id=mukul-srv_hour-zero">Quality gate</a>
+</p>
 
-Hour Zero checks each shipped release against an advisory, asks Tirion to prepare fixes, and leaves maintainers a report with the evidence behind every merge. Built for [WeMakeDevs Night Shift](https://www.wemakedevs.org/hackathons/nightshift) with Tirion, Future AGI’s Omega and SonarQube Cloud.
+When a vulnerability lands overnight, **Hour Zero** checks which releases shipped it. Omega coordinates the work, Tirion prepares patches, and the verifier checks each commit against tests, SonarQube and release policy. By morning, maintainers can see what changed and what still needs their judgment.
 
-[Morning Report](runs/unattended-2/morning-report.md) · [Timestamped log](runs/unattended-2/steps.log) · [Verified ledger](runs/unattended-2/ledger.jsonl) · [SonarQube Cloud](https://sonarcloud.io/dashboard?id=mukul-srv_hour-zero) · [Restart proof](docs/evidence/restart-long.md)
+## Five fixes passed. Four merged.
 
-## One shift, five pull requests
-
-On 23 December 2026, Hour Zero replayed historical CISA KEV and OSV advisories against three tagged releases of [Halcyon Status](https://github.com/mukul-srv/hour-zero-sample-app). The feed was a replay. The GitHub pull requests, tests, SonarQube checks and merges were real.
+On 23 December 2026, Hour Zero replayed historical CISA KEV and OSV advisories against three releases of [Halcyon Status](https://github.com/mukul-srv/hour-zero-sample-app). The pull requests, checks and merges were real.
 
 [![Release decisions: v1.0 merged #7 and #8 but held #10 for review. v1.1 merged #9 and #11. All five passed tests and SonarQube.](docs/shift.svg)](runs/unattended-2/morning-report.md)
 
-In **6 h 50 min 40 s** without a restart, the crew reduced 10 deliveries to 9 distinct advisories, checked 27 advisory–release pairs and recorded 103 verified ledger entries.
+> **Why [#10](https://github.com/mukul-srv/hour-zero-sample-app/pull/10) stayed in draft**
+>
+> Vite had no backport for release 1.0. The proposed major upgrade passed every check, but only a maintainer could accept the breaking change.
 
-**Four merged.** [#7](https://github.com/mukul-srv/hour-zero-sample-app/pull/7), [#8](https://github.com/mukul-srv/hour-zero-sample-app/pull/8), [#9](https://github.com/mukul-srv/hour-zero-sample-app/pull/9) and [#11](https://github.com/mukul-srv/hour-zero-sample-app/pull/11) passed tests and SonarQube on the exact commits checked. Tirion needed a retry on #9.
+The crew ran **6 h 50 min 40 s** without a restart. It identified 9 distinct advisories across 10 deliveries and checked 27 advisory–release pairs. [#7](https://github.com/mukul-srv/hour-zero-sample-app/pull/7), [#8](https://github.com/mukul-srv/hour-zero-sample-app/pull/8), [#9](https://github.com/mukul-srv/hour-zero-sample-app/pull/9) and [#11](https://github.com/mukul-srv/hour-zero-sample-app/pull/11) merged. Tirion needed a retry on #9.
 
-**One stayed in draft.** [#10](https://github.com/mukul-srv/hour-zero-sample-app/pull/10) passed both checks too. The Vite fix required a major upgrade with no backport. A green gate cannot tell a maintainer whether a breaking change is acceptable.
+[103 verified ledger entries](runs/unattended-2/ledger.jsonl) · [Timestamps and outcomes](docs/evidence/verify-ledger-final.txt) · [All run artifacts](runs/unattended-2/)
 
-The code ran at tag `unattended-run-2` (`a49fbc7`). The [run artifacts](runs/unattended-2/) were committed afterwards. [Check the timestamps and outcomes](docs/evidence/verify-ledger-final.txt).
-
-## Try it without credentials
+## Quickstart
 
 Use Node.js **22.18+** in a fresh clone. No `.env`, model, or GitHub account is needed for the fixture replay.
 
@@ -32,7 +36,9 @@ npm run start -- verify-ledger runs/unattended-2/ledger.jsonl
 npm run start -- replay --speedup 600 --run-id quickstart
 ```
 
-Expect `ledger OK: 103 entries` for the submitted run. The new replay takes about 40 seconds. Open `runs/quickstart/morning-report.html` and compare it with the [published report](runs/unattended-2/morning-report.md). The quickstart uses fixture lockfiles, simulated fix and verification paths, and no model commentary. It publishes nothing.
+**Verify the original.** Expect `ledger OK: 103 entries`. The run used tag `unattended-run-2` (`a49fbc7`); the evidence was committed afterwards.
+
+**Inspect your replay.** After about 40 seconds, open `runs/quickstart/morning-report.html` and compare it with the [published report](runs/unattended-2/morning-report.md). This replay uses fixture lockfiles, simulated fixes and checks, and no model commentary. It publishes nothing.
 
 Omega may print `OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT`. Without a tool journal, a tool call can run again after a crash. Hour Zero uses its own ledger step keys to avoid recording completed work twice. The drill below checks that protection.
 
@@ -89,4 +95,4 @@ Start from [.env.example](.env.example). The supervisor reads `.env`; for direct
 
 The [deadline template](config/hourzero.config.json) helps teams prepare a response. Hour Zero never files a regulatory report. Static import and vendoring signals are not proof of runtime reachability. See [limits](docs/LIMITS.md), [contracts](docs/CONTRACTS.md) and [verification results](docs/FINAL-STATUS.md).
 
-Tirion was the primary coding agent for planning, implementation, tests and documentation. We also used Claude through Tirion and Claude Code (Opus 5.5) for release analysis, fixes, verification and sample fixtures. Runtime tooling: `@future-agi/omega-*`, Ollama with Qwen 2.5 (3B and 7B trials), GitHub CLI and SonarQube Cloud.
+Built for [WeMakeDevs Night Shift](https://www.wemakedevs.org/hackathons/nightshift). Tirion was the primary coding agent for planning, implementation, tests and documentation. We also used Claude through Tirion and Claude Code (Opus 5.5) for release analysis, fixes, verification and sample fixtures. Runtime tooling: `@future-agi/omega-*`, Ollama with Qwen 2.5 (3B and 7B trials), GitHub CLI and SonarQube Cloud.

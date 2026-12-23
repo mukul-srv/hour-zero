@@ -1,108 +1,49 @@
-# Handoff: state on 22 Dec and what is left
+# Hour Zero: partner handoff for the unattended run
 
-> SUPERSEDED by `docs/FINAL-STATUS.md`. Kept for history; the gaps and steps below are out of date.
+**Ready to launch, not yet started.** PR [#18](https://github.com/mukul-srv/hour-zero/pull/18) merged with all three checks passing. The published tag `unattended-run-2` points to `a49fbc7`. Keep it fixed. The submission deadline is **23 December 2026, 23:59 IST**. Start the night before if possible; the feed alone takes 6 h 50 min 32 s. Leave time to validate, record and submit.
 
-For Person A (and anyone picking this up). Read with `03-HANDOFF-for-teammate.md` section 9 (unattended run) and section 11 (submission checklist).
+## What you own
 
-## Where things stand
+Coordinate one operator on the prepared Windows laptop. The operator starts the crew once, then leaves it alone. The partner can prepare the video, feedback and submission in parallel using [the demo plan](DEMO.md) and [submission checklist](SUBMISSION.md). Never launch a second copy or rehearse on `release/1.x`: a successful merge changes the product being demonstrated.
 
-Person B's modules are done and on `main` (PRs #4 to #9): Archaeologist on real lockfiles, Tirion wrapper, Fixer (git worktrees, draft PRs), Verifier (tests in a worktree, Sonar gate, merge guard), docs. PR #3 (live feeds, Omega workflow, schedule, Ollama summary) is merged too.
+## Before launch
 
-Checked on `main` + PR #10:
+- `C:\Coding\nightshift` is the development checkout and holds the private `.env`. `C:\Coding\hour-zero-run` is the frozen run clone. `C:\Coding\hour-zero-sample-app` is the public sample clone. The launcher uses absolute paths on this laptop; it is not portable. Never send `.env` or print tokens.
+- The tag, installed dependencies, local models, GitHub access, release branches and Sonar API were checked. There was 52.5 GB free. Recheck AC power, stable internet and sleep settings at launch. Start Ollama independently of this development session. Both `qwen2.5:3b` and `qwen2.5:7b-instruct` must be available.
+- Run these read-only checks in PowerShell. Expect the exact tag, no v1 fix branches, and `False`. If not, stop and investigate. The old `runs/unattended-1/` is a preserved 45-minute partial run, not a resume target.
 
-| Check | Result |
-|---|---|
-| typecheck, lint | clean |
-| vitest | 81 passed, 2 skipped (Linux-only gh tests; they pass in CI) |
-| `scripts/pull-the-plug.sh` | I1 to I5 pass |
-| SonarQube Cloud gate on `main` | OK |
-| Archaeologist vs seed `expected.perRelease` | matches for all 10 items, decoys and duplicate included |
-| Replay at speedup 120 (390 min of feed) | heartbeat every 10 min, Scribe tick every hour, chain valid |
-
-Section 7 acceptance checks: all met in code and tests. "Fixer opens a real PR" and "Verifier merges on a real gate" are tested only against a local sample repo and fake `gh`, because the sample app is not on GitHub yet (see below).
-
-## Open PRs
-
-- **#10 Fix repeating schedule ticks and Omega workflow input.** Merge first. Without it a run writes one heartbeat and one Scribe tick in total, and live mode fails in the Omega workflow. CI and gate green.
-- **This PR** (handoff doc only).
-
-## What is left, in order
-
-### 1. Publish the sample app (Person B or whoever has the account), about 20 min
-
-```bash
-bash scripts/build-sample-repo.sh ../hour-zero-sample-app
-cd ../hour-zero-sample-app
-gh repo create <owner>/hour-zero-sample-app --public --source . --push
-git push origin --tags --all
+```powershell
+Set-Location C:\Coding\nightshift
+git -C C:\Coding\hour-zero-run describe --tags --exact-match
+git -C C:\Coding\hour-zero-sample-app branch --list 'hz/fix-*-v1.*'
+git -C C:\Coding\hour-zero-sample-app ls-remote --heads origin 'hz/fix-*-v1.*'
+Test-Path C:\Coding\hour-zero-run\runs\unattended-2
 ```
 
-Then in SonarQube Cloud: import `hour-zero-sample-app`, turn on PR analysis (automatic analysis or a GitHub Actions workflow), and note the project key.
+## Launch only with the owner's go-ahead
 
-Fill `.env` (gitignored, copy from `.env.example`):
+From `C:\Coding\nightshift`, run **`.\scripts\launch-run.ps1`** once. Save the printed start time and supervisor PID. It starts `unattended-2` at 0.95×, with publishing enabled. Plain `npm run unattended` is not equivalent: at 1× the last event arrives after only 6 h 30 min. No Groq. No manual commits, approvals, restarts or deliberate crashes during the window.
 
-```
-SONAR_TOKEN=...
-SAMPLE_REPO=<owner>/hour-zero-sample-app
-SONAR_SAMPLE_PROJECT_KEY=<owner>_hour-zero-sample-app
-HZ_SAMPLE_DIR=<path to a clone of the sample app>
-HZ_PUBLISH=1
-```
+The supervisor restarts a dead crew automatically. Check `supervisor.log` for attempts and exit code, `steps.log` for progress, and `console.log` for errors in the run directory. If startup fails before logs appear, inspect `C:\Coding\hour-zero-run-sup.err`. If the supervisor itself exits nonzero, preserve everything, record the time and alert the owner. Never delete the run or claim a manually resumed window was uninterrupted.
 
-Do not run `npm ci` or `npm install` on tag `v0.9.0`. The scripts never do; the sample app also ships `.npmrc` with `ignore-scripts=true`.
+## Acceptance and delivery
 
-### 2. Measure the Sonar wait (10 min)
+After supervisor exit 0, run from `C:\Coding\hour-zero-run`:
 
-Open one fix PR by hand on the sample app and time how long until SonarQube Cloud shows a gate for its head commit. Set `HZ_SONAR_WAIT_MS` a bit above that. The default is 0: the gate is read once, with no wait. Poll interval is `HZ_SONAR_POLL_MS` (default 30 s). The Verifier only trusts a gate for the exact commit it tested, so a too-short wait means "NONE" and no merge (safe, but nothing merges).
-
-### 3. Real Tirion (optional)
-
-`HZ_TIRION=real` runs `tirion --prompt`. Measured by A: `qwen2.5:3b` via Ollama bumps a pin in about 42 s but reformats files. The Fixer rejects any change outside `package.json`/`package-lock.json` or a wrong pin and flags `needsHuman`, so a bad edit cannot merge. If it keeps failing, leave `HZ_TIRION` unset: the deterministic editor makes the same pin change, and the README says which path ran.
-
-### 4. Dry run (30 min)
-
-```bash
-HZ_REPLAY_SPEEDUP=12 npm run start -- replay
+```powershell
+$dir = 'runs\unattended-2'
+node --import tsx src/index.ts verify-ledger "$dir\ledger.jsonl"
+if ($LASTEXITCODE) { throw 'Do not submit an invalid ledger' }
+$rows = Get-Content "$dir\ledger.jsonl" | ForEach-Object { $_ | ConvertFrom-Json }
+([datetimeoffset]$rows[-1].recordedAt) - ([datetimeoffset]$rows[0].recordedAt)
+$rows | Group-Object type | Select-Object Name,Count
 ```
 
-Check `steps.log`: awareness, exposure per tag, fix, gate, merge, heartbeats, hourly Scribe ticks. Check `morning-report.html`. With `HZ_PUBLISH=1`, check draft PRs appear on the sample app and only gate-OK ones are merged. v1.0.0 vite (major bump) must show under "Needs a human" and stay unmerged. v0.9.0 (end of support) gets an exposure report and no fix PR.
+- Require ≥6 h 40 min of actual ledger span, ten deliveries in `state.json`, nine awareness entries, one duplicate, and valid reports. Check the GitHub PRs against the ledger: count only `merged:true`. No end-of-support fixes; the v1.0.0 Vite major bump stays unmerged. `NONE` blocks merging, even if tests pass. Sample **main** returned `NONE`; the five dry-run **PR** gates returned `OK`. Never substitute a main-branch gate for the exact PR head.
+- Review the run folder for secrets before copying it to `nightshift\runs\unattended-2`. Save final verification output and measured span in `docs/evidence/verify-ledger-final.txt`. Submit these through an evidence PR, update `FINAL-STATUS.md` and `SUBMISSION.md`, then record the ≤3-minute video and complete the forms. Social posts are optional. Do not publish private logs or credentials.
 
-### 5. The unattended run (section 9 of the original handoff)
+## What the evidence supports
 
-Not done yet. `runs/unattended-demo/` is a 2-second compressed run, not the 6 h 40 min run the submission needs.
+[Publishing rehearsal](evidence/publish-dry-run.txt): five real PRs on throwaway `release/9.x`, four merges, [#5](https://github.com/mukul-srv/hour-zero-sample-app/pull/5) deliberately left draft. [Restart drill](evidence/restart-long.md): real supervisor, mock publishing, 39 minutes, 94 valid entries. Neither replaces the unattended run.
 
-1. All PRs merged, `main` gate OK, `.env` filled, `HZ_MODE=replay`, `HZ_REPLAY_SPEEDUP=1`.
-2. `git tag unattended-run-1 && git push --tags`
-3. `scripts/start-unattended.sh`
-4. Do not touch it. If it dies, the restart logic must bring it back; note the time.
-5. After at least 6 h 40 min: `npm run build && node dist/index.js verify-ledger` prints OK. Commit `runs/<runId>/` and push.
-
-Record the pull-the-plug test separately (`bash scripts/pull-the-plug.sh`), outside that window.
-
-### 6. Submission (section 11)
-
-- [ ] README final pass (setup, how to run, how it works, limits, replay disclosure, AI tools incl. Tirion). Most of it is there.
-- [ ] SonarQube Cloud project link in README, gate OK on `main`
-- [ ] `runs/` with the 6 h 40 min unattended log
-- [ ] Demo video, 3:00 cap (storyboard in `docs/DEMO.md`)
-- [ ] Feedback form on Tirion and Omega
-- [ ] Optional: social posts, star the Omega repo
-
-## Known gaps (say them, do not hide them)
-
-- Omega agents in `src/crew/omega.ts` are a stub: no model runs. The deterministic orchestrator does the work; exposure analysis runs through an Omega workflow (recipe 39) and ticks through Omega schedules (recipe 41). `docs/LIMITS.md` and `docs/OPEN-QUESTIONS.md` list the rest.
-- Live mode (`HZ_MODE=live`) is unit-tested only, not run against the network.
-- Not covered: vendored code, base images, reachability.
-- 24 h / 72 h deadline template not checked against current official guidance. Agents never file anything; they draft.
-
-## Where things are
-
-| Need | File |
-|---|---|
-| Plan B phases | `docs/PLAN-B.md` |
-| Env switches | `README.md` (sample-app section), `.env.example` |
-| Merge rule | `src/crew/verifier.ts` (`mergeAllowed`) |
-| Gate read | `src/sonar/gate.ts` |
-| Fix branches and PRs | `src/crew/fixer.ts` |
-| Tirion call and safety rules | `src/tirion/run.ts` |
-| Status and future scope | `docs/STATUS.md` |
+The submission uses a historical replay, not continuous live monitoring. [Live mode](evidence/live-mode.txt) queried 50 KEV entries and found two npm advisories. Omega uses fixed-order reviews, not dependable model-selected handoffs. Generated notes can be wrong; trust the ledger decisions. Import matching is not call-graph proof, vendored detection needs manifests and image inventory is not CVE scanning. See [limits](LIMITS.md). The [EU guidance](https://digital-strategy.ec.europa.eu/en/policies/cra-reporting) uses 24/72 hours from manufacturer awareness; the 14-day final report runs from availability of corrective measures. A human decides applicability and files.

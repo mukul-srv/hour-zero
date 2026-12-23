@@ -1,0 +1,22 @@
+node --import tsx src/index.ts verify-ledger runs/unattended-2/ledger.jsonl
+ledger OK: 103 entries
+
+Tag unattended-run-2, commit a49fbc78899da1580d0bfd8f05c7d7447ac500a1
+First ledger entry: 2026-12-23T03:03:07.882Z
+Last ledger entry:  2026-12-23T09:53:47.708Z
+Span: 24639.826 seconds (6 h 50 min 39.826 s; required >= 24000 s)
+Historical replay at 0.95x, real publishing. Supervisor: one attempt, crew exit 0.
+10 deliveries in seed order; 9 distinct awareness records, 1 duplicate delivery.
+27 exposures, 31 heartbeats, 6 successful chain checks, 6 reports, 9 Omega notes.
+
+GitHub head SHAs matched the ledger's tested commits for all five PRs.
+Tests passed and Sonar was OK on each. Outcomes at collection:
+#7  release/1.0  merged  Tirion
+#8  release/1.0  merged  Tirion
+#9  release/1.1  merged  Tirion retry
+#10 release/1.0  draft   Tirion, major bump with no backport; merge blocked
+#11 release/1.1  merged  Tirion
+No fix on v0.9.0. See https://github.com/mukul-srv/hour-zero-sample-app/pulls?q=is%3Apr
+
+Nine artifacts compared byte-for-byte against the original run before staging.
+The original console.log stays local because it includes machine paths.

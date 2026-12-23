@@ -1,5 +1,7 @@
 # Hour Zero
 
+**Completed unattended replay:** [Morning Report](runs/unattended-2/morning-report.md) · [ledger](runs/unattended-2/ledger.jsonl) · [verification](docs/evidence/verify-ledger-final.txt). On 23 December 2026 the crew ran for 6 h 50 min without a restart, merged four fixes and left one major upgrade for human review. The tag `unattended-run-2` identifies the code that ran; the evidence was committed afterwards.
+
 An overnight crew of Omega agents for the first 24 hours after a vulnerability is announced for a product with several released versions: **Watcher, Archaeologist, Fixer, Verifier, Scribe**.
 
 **This is a readiness tool.** It drafts; a human files anything with a regulator. It does not file anything and makes no claim of legal compliance. Deadlines come from a configurable template (`config/hourzero.config.json`) whose 24 h and 72 h values follow Article 14(2) of the EU Cyber Resilience Act as read on 2026-12-22; check current guidance before relying on them.

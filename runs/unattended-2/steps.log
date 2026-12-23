@@ -1,0 +1,98 @@
+2026-12-23T03:03:07.878Z start run unattended-2 t0=2026-12-23T03:03:07.876Z
+2026-12-23T03:03:07.886Z watcher new CVE-2020-11023 (CVE-2020-11023)
+2026-12-23T03:03:08.908Z archaeologist exposure exposure:CVE-2020-11023:v0.9.0
+2026-12-23T03:03:08.911Z archaeologist exposure exposure:CVE-2020-11023:v1.0.0
+2026-12-23T03:03:08.914Z archaeologist exposure exposure:CVE-2020-11023:v1.1.0
+2026-12-23T03:03:18.695Z orchestrator note omega:CVE-2020-11023
+2026-12-23T03:13:40.522Z watcher heartbeat (waiting for replay-02)
+2026-12-23T03:24:12.119Z watcher heartbeat (waiting for replay-02)
+2026-12-23T03:34:43.716Z watcher heartbeat (waiting for replay-02)
+2026-12-23T03:45:15.330Z watcher heartbeat (waiting for replay-02)
+2026-12-23T03:50:30.032Z watcher new CVE-2025-29927 (CVE-2025-29927)
+2026-12-23T03:50:30.990Z archaeologist exposure exposure:CVE-2025-29927:v0.9.0
+2026-12-23T03:50:30.993Z archaeologist exposure exposure:CVE-2025-29927:v1.0.0
+2026-12-23T03:50:30.995Z archaeologist exposure exposure:CVE-2025-29927:v1.1.0
+2026-12-23T03:50:40.322Z orchestrator note omega:CVE-2025-29927
+2026-12-23T04:01:02.608Z watcher heartbeat (waiting for replay-03)
+2026-12-23T04:11:34.199Z watcher heartbeat (waiting for replay-03)
+2026-12-23T04:11:34.222Z scribe hourly tick
+2026-12-23T04:22:05.816Z watcher heartbeat (waiting for replay-03)
+2026-12-23T04:32:37.423Z watcher heartbeat (waiting for replay-03)
+2026-12-23T04:37:52.131Z watcher new CVE-2021-21315 (CVE-2021-21315)
+2026-12-23T04:37:53.096Z archaeologist exposure exposure:CVE-2021-21315:v0.9.0
+2026-12-23T04:37:53.098Z archaeologist exposure exposure:CVE-2021-21315:v1.0.0
+2026-12-23T04:37:53.101Z archaeologist exposure exposure:CVE-2021-21315:v1.1.0
+2026-12-23T04:38:28.526Z fixer fix fix:CVE-2021-21315:v1.0.0
+2026-12-23T04:39:16.395Z verifier gate gate:CVE-2021-21315:v1.0.0
+2026-12-23T04:39:23.055Z verifier merge merge:CVE-2021-21315:v1.0.0
+2026-12-23T04:39:33.631Z orchestrator note omega:CVE-2021-21315
+2026-12-23T04:49:54.655Z watcher heartbeat (waiting for replay-04)
+2026-12-23T05:00:26.248Z watcher heartbeat (waiting for replay-04)
+2026-12-23T05:10:57.840Z watcher heartbeat (waiting for replay-04)
+2026-12-23T05:21:29.442Z watcher heartbeat (waiting for replay-04)
+2026-12-23T05:21:29.466Z scribe hourly tick
+2026-12-23T05:30:30.031Z watcher new CVE-2025-31125 (CVE-2025-31125)
+2026-12-23T05:30:31.063Z archaeologist exposure exposure:CVE-2025-31125:v0.9.0
+2026-12-23T05:30:31.072Z archaeologist exposure exposure:CVE-2025-31125:v1.0.0
+2026-12-23T05:30:31.075Z archaeologist exposure exposure:CVE-2025-31125:v1.1.0
+2026-12-23T05:31:12.094Z fixer fix fix:CVE-2025-31125:v1.0.0
+2026-12-23T05:31:59.735Z verifier gate gate:CVE-2025-31125:v1.0.0
+2026-12-23T05:32:06.661Z verifier merge merge:CVE-2025-31125:v1.0.0
+2026-12-23T05:32:49.194Z fixer fix fix:CVE-2025-31125:v1.1.0
+2026-12-23T05:33:36.679Z verifier gate gate:CVE-2025-31125:v1.1.0
+2026-12-23T05:33:42.523Z verifier merge merge:CVE-2025-31125:v1.1.0
+2026-12-23T05:33:54.589Z orchestrator note omega:CVE-2025-31125
+2026-12-23T05:44:14.197Z watcher heartbeat (waiting for replay-05)
+2026-12-23T05:54:45.810Z watcher heartbeat (waiting for replay-05)
+2026-12-23T06:05:17.451Z watcher heartbeat (waiting for replay-05)
+2026-12-23T06:15:49.044Z watcher heartbeat (waiting for replay-05)
+2026-12-23T06:23:07.908Z watcher new CVE-2019-10758 (CVE-2019-10758)
+2026-12-23T06:23:08.919Z archaeologist exposure exposure:CVE-2019-10758:v0.9.0
+2026-12-23T06:23:08.923Z archaeologist exposure exposure:CVE-2019-10758:v1.0.0
+2026-12-23T06:23:08.926Z archaeologist exposure exposure:CVE-2019-10758:v1.1.0
+2026-12-23T06:23:18.293Z orchestrator note omega:CVE-2019-10758
+2026-12-23T06:33:40.576Z watcher heartbeat (waiting for replay-06)
+2026-12-23T06:33:40.621Z scribe hourly tick
+2026-12-23T06:44:12.226Z watcher heartbeat (waiting for replay-06)
+2026-12-23T06:54:43.831Z watcher heartbeat (waiting for replay-06)
+2026-12-23T07:05:15.425Z watcher heartbeat (waiting for replay-06)
+2026-12-23T07:15:45.806Z watcher new CVE-2025-54313 (CVE-2025-54313)
+2026-12-23T07:15:46.811Z archaeologist exposure exposure:CVE-2025-54313:v0.9.0
+2026-12-23T07:15:46.817Z archaeologist exposure exposure:CVE-2025-54313:v1.0.0
+2026-12-23T07:15:46.822Z archaeologist exposure exposure:CVE-2025-54313:v1.1.0
+2026-12-23T07:15:56.474Z orchestrator note omega:CVE-2025-54313
+2026-12-23T07:26:18.436Z watcher heartbeat (waiting for replay-07)
+2026-12-23T07:36:50.042Z watcher heartbeat (waiting for replay-07)
+2026-12-23T07:36:50.066Z scribe hourly tick
+2026-12-23T07:47:21.665Z watcher heartbeat (waiting for replay-07)
+2026-12-23T07:57:53.273Z watcher heartbeat (waiting for replay-07)
+2026-12-23T08:08:23.711Z watcher duplicate CVE-2025-31125 (GHSA-4r4m-qw57-chr8)
+2026-12-23T08:18:55.310Z watcher heartbeat (waiting for replay-08)
+2026-12-23T08:29:26.904Z watcher heartbeat (waiting for replay-08)
+2026-12-23T08:39:58.506Z watcher heartbeat (waiting for replay-08)
+2026-12-23T08:50:30.022Z scribe hourly tick
+2026-12-23T08:50:30.033Z watcher new CVE-2026-140097 (CVE-2026-140097)
+2026-12-23T08:50:31.025Z archaeologist exposure exposure:CVE-2026-140097:v0.9.0
+2026-12-23T08:50:31.028Z archaeologist exposure exposure:CVE-2026-140097:v1.0.0
+2026-12-23T08:50:31.032Z archaeologist exposure exposure:CVE-2026-140097:v1.1.0
+2026-12-23T08:51:13.272Z fixer fix fix:CVE-2026-140097:v1.0.0
+2026-12-23T08:52:01.626Z verifier gate gate:CVE-2026-140097:v1.0.0
+2026-12-23T08:52:25.883Z fixer fix fix:CVE-2026-140097:v1.1.0
+2026-12-23T08:53:13.726Z verifier gate gate:CVE-2026-140097:v1.1.0
+2026-12-23T08:53:20.812Z verifier merge merge:CVE-2026-140097:v1.1.0
+2026-12-23T08:53:32.446Z orchestrator note omega:CVE-2026-140097
+2026-12-23T09:03:52.409Z watcher heartbeat (waiting for replay-09)
+2026-12-23T09:14:24.003Z watcher heartbeat (waiting for replay-09)
+2026-12-23T09:24:55.598Z watcher heartbeat (waiting for replay-09)
+2026-12-23T09:32:36.313Z watcher new CVE-2025-68613 (CVE-2025-68613)
+2026-12-23T09:32:37.233Z archaeologist exposure exposure:CVE-2025-68613:v0.9.0
+2026-12-23T09:32:37.238Z archaeologist exposure exposure:CVE-2025-68613:v1.0.0
+2026-12-23T09:32:37.241Z archaeologist exposure exposure:CVE-2025-68613:v1.1.0
+2026-12-23T09:32:45.567Z orchestrator note omega:CVE-2025-68613
+2026-12-23T09:43:08.848Z watcher heartbeat (waiting for replay-10)
+2026-12-23T09:53:39.474Z watcher new CVE-2025-11953 (CVE-2025-11953)
+2026-12-23T09:53:40.334Z archaeologist exposure exposure:CVE-2025-11953:v0.9.0
+2026-12-23T09:53:40.337Z archaeologist exposure exposure:CVE-2025-11953:v1.0.0
+2026-12-23T09:53:40.339Z archaeologist exposure exposure:CVE-2025-11953:v1.1.0
+2026-12-23T09:53:47.687Z orchestrator note omega:CVE-2025-11953
+2026-12-23T09:53:47.713Z scribe final tick: chain valid

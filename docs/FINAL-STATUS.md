@@ -1,4 +1,6 @@
-# Final status (22 Dec 2026, before the unattended run)
+# Final status (23 Dec 2026, after the unattended run)
+
+[unattended-2](../runs/unattended-2/) completed in one attempt on `unattended-run-2` (`a49fbc7`). The ledger spans 6 h 50 min 39.826 s, with 103 verified entries, 10 deliveries, 9 awareness records and no restarts. The 0.95× historical replay used real publishing. Tests and Sonar passed on all five PR heads; #7, #8, #9 and #11 merged. [#10](https://github.com/mukul-srv/hour-zero-sample-app/pull/10) remains draft because the Vite major bump needs a human. See [verification](evidence/verify-ledger-final.txt). Do not rerun on the updated release branches.
 
 ## Done, with evidence
 
@@ -16,7 +18,6 @@
 
 ## Not done
 
-- **The unattended run of at least 6 h 40 min.** `unattended-1` was stopped after 45 min at the owner's request (`runs/unattended-1-partial`) and does not count.
 - Demo video, social posts, feedback and the submission form (owner).
 
 ## Degraded or not tested

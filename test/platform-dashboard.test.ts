@@ -1,0 +1,59 @@
+import { expect, it } from 'vitest';
+import { dashboard } from '../src/platform/dashboard.js';
+import type { Case, Report } from '../src/platform/types.js';
+
+const repo = { repo: 'acme/store', ref: 'stable', revision: 'b920f4' };
+const component = { ecosystem: 'npm' as const, name: 'sample', version: '1.0.0', path: 'package.json' };
+const key = '0123456789abcdef01234567';
+const finding = {
+  ...repo, ...component, id: 'OSV-1', key, summary: 'Test finding', fixes: ['1.0.1'],
+  firstSeen: '2026-12-01T00:00:00Z', deadline: '2026-12-02T00:00:00Z',
+  proposal: { status: 'review', target: '1.0.1', reason: 'Patch available', rollback: 'Revert patch' },
+} satisfies Case & { key: string };
+
+function report(...cases: Case[]): Report {
+  return { generatedAt: finding.firstSeen, assessments: [{ ...repo, components: [component], warnings: [], cases }] };
+}
+
+it('renders an offline queue with two selectable decisions and deadline data', () => {
+  const page = dashboard(report(finding));
+  expect(page).toContain(`<time data-due="${Date.parse(finding.deadline)}">`);
+  for (const decision of ['approved', 'rejected']) {
+    expect(page).toContain(`npm run platform -- review ${key} ${decision} &lt;reviewer&gt;`);
+  }
+  expect(page).toContain('never merge');
+  expect(page).toContain('Target 1.0.1');
+  expect(page).not.toMatch(/<script[^>]+src=|https?:\/\//);
+});
+
+it('distinguishes human decisions and blocked fixes from pending reviews', () => {
+  const reviewed = { ...finding, review: { decision: 'approved' as const, reviewer: 'A & B', at: finding.deadline } };
+  const blocked = { ...finding, proposal: { ...finding.proposal, status: 'blocked' as const } };
+  const page = dashboard(report(reviewed, blocked));
+  expect(page).toContain('Approved by <strong>A &amp; B</strong>');
+  expect(page).toContain('data-status="blocked"');
+  expect(page).not.toContain('npm run platform');
+});
+
+it('preserves incomplete coverage even without findings', () => {
+  const data = report();
+  data.assessments[0]!.warnings.push('Lockfile missing');
+  const page = dashboard(data);
+  expect(page).toContain('Coverage unknown');
+  expect(page).toContain('Lockfile missing');
+  expect(page).not.toContain('No assessments');
+  expect(dashboard({ ...data, assessments: [] })).toContain('No assessments');
+});
+
+it('keeps repository text, warnings and patch content inert and excludes shell metacharacters', () => {
+  const hostile = `"><img src=x onerror=alert(1)></script><script>`;
+  const entry = { ...finding, repo: hostile, key: 'x; whoami', proposal: { ...finding.proposal, patch: hostile } };
+  const data = report(entry);
+  Object.assign(data.assessments[0]!, { repo: hostile, warnings: [hostile] });
+  const page = dashboard(data);
+  expect(page).not.toContain('<img');
+  expect(page).toContain('&quot;&gt;&lt;img');
+  expect(page.match(/<script>/g)).toHaveLength(1);
+  expect(page).not.toContain('whoami');
+  expect(page).not.toContain('npm run platform');
+});

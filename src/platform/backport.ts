@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -13,12 +13,15 @@ export function backport(repo: string, base: string, fix: string | { patch: stri
   const harness = realpathSync(check);
   const dir = mkdtempSync(join(tmpdir(), 'hz-backport-'));
   const cwd = join(dir, 'candidate');
-  const env: NodeJS.ProcessEnv = { HOME: dir, USERPROFILE: dir, PATH: process.env.PATH,
+  const windows = process.platform === 'win32';
+  const gitBin = windows ? 'C:/Program Files/Git/cmd/git.exe' : '/usr/bin/git';
+  const env: NodeJS.ProcessEnv = { HOME: dir, USERPROFILE: dir,
+    PATH: windows ? 'C:\\Program Files\\Git\\cmd;C:\\Windows\\System32' : '/usr/bin:/bin',
     SystemRoot: process.env.SystemRoot, TEMP: dir, TMP: dir, TMPDIR: dir,
     GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', GIT_ALLOW_PROTOCOL: 'file',
     npm_config_ignore_scripts: 'true', npm_config_offline: 'true' };
   const git = (args: string[], location = cwd, input?: string) => {
-    const result = spawnSync('git', ['-c', 'core.autocrlf=false', '-c', `core.hooksPath=${join(dir, 'no-hooks')}`, ...args],
+    const result = spawnSync(gitBin, ['-c', 'core.autocrlf=false', '-c', `core.hooksPath=${join(dir, 'no-hooks')}`, ...args],
       { cwd: location, env, input, encoding: 'utf8', timeout: 60_000 });
     if (result.status !== 0) throw new Error(`Backport blocked at git ${args[0]}; check revisions and conflicts`);
     return result.stdout;
@@ -55,12 +58,11 @@ export function backport(repo: string, base: string, fix: string | { patch: stri
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { values } = parseArgs({ options: { patch: { type: 'string' }, output: { type: 'string' }, repo: { type: 'string' }, base: { type: 'string' }, fix: { type: 'string' }, 'trusted-check': { type: 'string' } } });
+  const { values } = parseArgs({ options: { patch: { type: 'string' }, repo: { type: 'string' }, base: { type: 'string' }, fix: { type: 'string' }, 'trusted-check': { type: 'string' } } });
   const { repo, base, fix, 'trusted-check': check } = values;
   if (!repo || !base || !check || !!fix === !!values.patch) {
     throw new Error('Expected --repo PATH --base SHA (--fix SHA or --patch PATH) --trusted-check FILE');
   }
   const { patch } = backport(repo, base, fix || { patch: values.patch! }, check);
-  if (values.output) writeFileSync(values.output, patch, { flag: 'wx', mode: 0o600 });
-  else process.stdout.write(patch);
+  process.stdout.write(patch);
 }

@@ -19,11 +19,11 @@ These are narrow text recognizers, not complete parsers. Supply well-formed UTF-
 For an operator-reviewed local Git repository, use full 40-character commit IDs reachable from its branches. `BASE` is the release commit; `FIX` is a single upstream fix commit. Alternatively pass a reviewed patch (including a generated pin patch) instead of `--fix`.
 
 ```sh
-npm run backport -- --repo PATH --base BASE --fix FIX --trusted-check check.cjs --output fix.patch
-npm run backport -- --repo PATH --base BASE --patch proposed.patch --trusted-check check.cjs --output verified.patch
+npm run --silent backport -- --repo PATH --base BASE --fix FIX --trusted-check check.cjs
+npm run --silent backport -- --repo PATH --base BASE --patch proposed.patch --trusted-check check.cjs
 ```
 
-The command uses a temporary clone, checks that the change can be reversed to the original tree and reapplied exactly, and runs the same external Node check on both revisions. Conflicts, empty changes, unexpected test results or checkout mutations block output. Output files must be new. No automatic push, commit, install or merge. Keep patch contents private.
+The command uses a temporary clone, checks that the change can be reversed to the original tree and reapplied exactly, and runs the same external Node check on both revisions. Conflicts, empty changes, unexpected test results or checkout mutations block output. The CLI emits the patch only on standard output. Capture it privately without changing encoding or line endings. Git must be installed at `/usr/bin/git` or `C:\Program Files\Git\cmd\git.exe`. No automatic push, commit, install or merge. Keep patch contents private.
 
 The check runs with the temporary checkout as its working directory. Exit **10 only for the exact known regression**, **0 for the corrected behavior**, and any other code for setup errors or unrelated failures. For example, for a sum function that incorrectly subtracts:
 

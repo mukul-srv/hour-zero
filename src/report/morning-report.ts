@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { LedgerEntry } from '../contracts/types.js';
@@ -121,5 +122,7 @@ export function renderHtml(rows: readonly AdvisoryRow[], now: Date, root: string
     parts.push(table(['Gate', 'Tag', 'Tests', 'Sonar', 'Merge allowed', 'Merged'], r.gates.map((g) => [esc(g.prRef), esc(g.tag), g.testsPassed ? 'pass' : 'fail', esc(g.sonarGate), g.mergeAllowed ? 'yes' : '<span class="bad">no</span>', g.merged ? 'yes' : 'no'])));
     parts.push(`<p><strong>Needs a human:</strong> ${r.human.length === 0 ? 'nothing' : ''}</p>${r.human.length === 0 ? '' : `<ul>${r.human.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>`}`);
   }
-  return template.replace('{{GENERATED}}', esc(now.toISOString())).replace('{{BODY}}', () => parts.join('\n'));
+  const css = template.split('<style>')[1]!.split('</style>')[0]!.replaceAll('\r\n', '\n');
+  const hash = createHash('sha256').update(css).digest('base64');
+  return template.replace('{{STYLE_HASH}}', hash).replace('{{GENERATED}}', esc(now.toISOString())).replace('{{BODY}}', () => parts.join('\n'));
 }

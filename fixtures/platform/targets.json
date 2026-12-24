@@ -1,0 +1,4 @@
+[
+  { "repo": "pilot/dispatch", "ref": "release/2.4", "directory": "dispatch" },
+  { "repo": "pilot/telemetry", "ref": "release/1.8", "directory": "telemetry" }
+]

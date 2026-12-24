@@ -32,6 +32,13 @@ afterEach(async () => {
   await rm(dir, { force: true, recursive: true });
 });
 
+it('never requests action for decisions already recorded', async () => {
+  const reviewed = structuredClone(report);
+  reviewed.assessments[0]!.cases[0]!.review = { decision: 'rejected', reviewer: 'pilot', at: '2026-12-22T01:00:00Z' };
+  expect(await deliver(reviewed, dir, env)).toEqual([]);
+  expect(post).not.toHaveBeenCalled();
+});
+
 it('sends only the action, safe identifier, deadline and dashboard; isolates Jira credentials', async () => {
   post.mockResolvedValueOnce(new Response('ok')).mockResolvedValueOnce(new Response(null, { status: 202 }))
     .mockResolvedValueOnce(new Response('{}', { status: 201 }));

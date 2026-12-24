@@ -115,6 +115,7 @@ export async function deliver(report: Report, stateDir: string, env: NodeJS.Proc
       await mkdir(dir, { recursive: true });
       for (const assessment of report.assessments) {
         for (const item of assessment.cases) {
+          if (item.review) continue;
           const error = await send(name, target, item, dir);
           if (error) errors.push(error);
         }

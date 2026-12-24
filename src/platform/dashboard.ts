@@ -1,9 +1,6 @@
 import type { Case, Report } from './types.js';
 
-type Entry = Case & {
-  key?: string;
-  review?: { decision: 'approved' | 'rejected'; reviewer: string; at: string };
-};
+type Entry = Case;
 
 function escape(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -44,14 +41,13 @@ function row(item: Entry): string {
       <dt>Known fixes</dt><dd>${escape(item.fixes.join(', ') || 'None listed')}</dd>
       <dt>Remediation</dt><dd>${proposal.target ? `Target ${escape(proposal.target)} · ` : ''}${escape(proposal.reason)}</dd>
       <dt>Rollback</dt><dd>${escape(proposal.rollback)}</dd></dl>
-      ${proposal.patch ? `<h3>Proposed patch</h3><pre>${escape(proposal.patch)}</pre>` : ''}
-      ${proposal.regression ? `<h3>Regression check</h3><pre>${escape(proposal.regression)}</pre>` : ''}
+      ${proposal.patch && /^[a-f0-9]{24}$/.test(item.key) ? `<p>Inspect the private bundle: ${item.key}.patch and ${item.key}.check.cjs</p>` : ''}
       <h3>Human review</h3>${decision(item)}
     </div>
   </details>`;
 }
 
-export function dashboard({ assessments, generatedAt }: Report): string {
+export function dashboard({ assessments, generatedAt, scope }: Report): string {
   const repos = [...new Set(assessments.map(a => a.repo))];
   const entries: Entry[] = assessments.flatMap(a => a.cases);
   const warnings = assessments.flatMap(a => {
@@ -68,7 +64,7 @@ export function dashboard({ assessments, generatedAt }: Report): string {
 <body><header><div class="wrap">
   <div class="brand"><svg aria-hidden="true" width="42" height="32" viewBox="0 0 42 32" fill="none" stroke="currentColor" stroke-width="2">
     <path d="M2 22h38M8 27h26M15 31h12M10 22a11 11 0 0 1 22 0M21 1v6M7 7l4 4m24-4-4 4"/></svg>Hour Zero</div>
-  <h1>Security briefing</h1><p>Snapshot · ${escape(generatedAt)}</p>
+  <h1>Security briefing</h1><p>${escape(scope ?? 'Snapshot')} · ${escape(generatedAt)}</p>
   <div class="totals"><span><b>${repos.length}</b> Repositories</span><span><b>${entries.length}</b> Findings</span>
     <span><b>${pending}</b> Awaiting review</span><span><b>${blocked}</b> Blocked</span></div>
 </div></header>

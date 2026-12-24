@@ -14,6 +14,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "start": "tsx src/index.ts",
+    "platform": "tsx src/platform/cli.ts",
     "unattended": "node --env-file-if-exists=.env --import tsx src/unattended.ts"
   },
   "dependencies": {

@@ -70,6 +70,14 @@ To resume your own interrupted replay, repeat its command with the same `--run-i
 
 **Tirion edits; SonarQube gates.** All five published fixes came through Tirion. The [local model trials](docs/evidence/tirion-local.txt) included 12 successful pins with retries allowed and a separate 7B run. A deterministic fallback requires human review. Failed tests, missing analysis, or a gate other than `OK` block merging. The [sample PR project](https://sonarcloud.io/dashboard?id=mukul-srv_hour-zero-sample-app) is separate from Hour Zero’s own main-branch gate.
 
+## Local platform pilot
+
+After setup, run `npm run platform -- pilot` and open the printed dashboard path. The pilot uses two synthetic repositories and five ecosystems. It generates review-only pin changes, regression checks, rollback instructions, a CycloneDX inventory and a regulatory draft. It never publishes changes or contacts external services.
+
+[Run the pilot and verify evidence](docs/PLATFORM.md) · [Supported manifests](docs/platform-inventory.md) · [Optional team delivery](docs/platform-delivery.md)
+
+This is a post-event extension. The December 23 run above used the original npm crew.
+
 ## Run modes
 
 | Goal | Command |

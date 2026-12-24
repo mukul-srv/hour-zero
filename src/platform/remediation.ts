@@ -136,10 +136,14 @@ export function propose(snapshot: Snapshot, finding: Finding): Proposal {
   const current = ecosystem === 'Go' ? version.replace(/^v/, '') : version;
   const updated = text.slice(0, offset) + next + text.slice(offset + current.length);
   const index = text.slice(0, offset).split('\n').length - 1;
+  const patch = diff(path, text, updated, index);
+  if (/:\/\/|(?:password|secret|token|api[_-]?key|authorization|credential|private[_-]?key)\b|(?:ghp_|github_pat_|sk-)[\w-]+/i.test(patch)) {
+    return blocked('Patch context may contain sensitive data. Prepare the change privately.');
+  }
   return {
     status: 'review', target: ecosystem === 'Go' ? `v${next}` : next,
     reason: 'Lowest newer compatible advisory fix. Review compatibility and regenerate any affected dependency metadata before merging.',
-    patch: diff(path, text, updated, index), regression: regression(path, updated),
+    patch, regression: regression(path, updated),
     rollback: 'Reverse the reviewed patch with git apply -R fix.patch and restore related lockfiles or checksums from the original revision.',
   };
 }

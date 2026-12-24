@@ -53,6 +53,7 @@ export interface Assessment extends Inventory {
 }
 
 export interface Report {
+  scope?: string;
   generatedAt: string;
   assessments: Assessment[];
 }

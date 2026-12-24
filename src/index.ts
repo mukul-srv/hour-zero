@@ -3,7 +3,6 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { loadConfig, ROOT } from './config.js';
 import { installsOf } from './crew/archaeologist.js';
-import { runCrew } from './crew/orchestrator.js';
 import { writeReport } from './crew/scribe.js';
 import { Ledger } from './ledger/chain.js';
 import { verifyLedger } from './ledger/verify.js';
@@ -54,6 +53,8 @@ async function main(): Promise<number> {
         }
       }
       const stepDelay = flags['step-delay-ms'] ?? process.env['HZ_STEP_DELAY_MS'];
+      // Read-only commands don't need the Omega runtime.
+      const { runCrew } = await import('./crew/orchestrator.js');
       const result = await runCrew({ runDir, runId, config, seed, ...(stepDelay === undefined ? {} : { stepDelayMs: Number(stepDelay) }), log: (m) => console.log(m) });
       console.log(`${result.resumed ? 'resumed' : 'finished'} run ${runId}: ${runDir}`);
       return verifyLedger(join(runDir, 'ledger.jsonl')).ok ? 0 : 1;

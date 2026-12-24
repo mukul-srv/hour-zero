@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
 import { dashboard } from '../src/platform/dashboard.js';
 import type { Case, Report } from '../src/platform/types.js';
@@ -24,6 +25,16 @@ it('renders an offline queue with two selectable decisions and deadline data', (
   expect(page).toContain('never merge');
   expect(page).toContain('Target 1.0.1');
   expect(page).not.toMatch(/<script[^>]+src=|https?:\/\//);
+});
+
+it('allows only the bundled script and stylesheet in the offline dashboard', () => {
+  const html = dashboard(report(finding));
+  expect(html).not.toContain('unsafe-inline');
+  for (const tag of ['script', 'style']) {
+    const source = html.split(`<${tag}>`)[1]!.split(`</${tag}>`)[0]!;
+    const hash = createHash('sha256').update(source).digest('base64');
+    expect(html).toContain(`${tag}-src 'sha256-${hash}'`);
+  }
 });
 
 it('distinguishes human decisions and blocked fixes from pending reviews', () => {

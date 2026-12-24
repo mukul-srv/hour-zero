@@ -1,6 +1,11 @@
+import { createHash } from 'node:crypto';
 import type { Case, Report } from './types.js';
 
 type Entry = Case;
+
+function cspHash(source: string): string {
+  return `'sha256-${createHash('sha256').update(source).digest('base64')}'`;
+}
 
 function escape(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -58,7 +63,7 @@ export function dashboard({ assessments, generatedAt, scope }: Report): string {
   const blocked = entries.filter(item => status(item) === 'blocked').length;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${cspHash(script)}; style-src ${cspHash(styles)}; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hour Zero · Security dashboard</title><style>${styles}</style></head>
 <body><header><div class="wrap">

@@ -1,37 +1,25 @@
-# Hour Zero: status and future scope
+# Hour Zero: implementation status and open work
 
-> SUPERSEDED by `docs/FINAL-STATUS.md` and `docs/PROGRESS.md`. Kept for history; some claims below (stubs, mocks) are out of date.
+The original npm crew and the [local platform pilot](PLATFORM.md) have different permissions. The crew can publish to the sample repository when enabled. The pilot produces proposals and evidence, not pull requests, merges or regulatory filings. [Final status](FINAL-STATUS.md) and [progress](PROGRESS.md) describe earlier milestones, not validation of every later feature.
 
-Repo: https://github.com/mukul-srv/hour-zero (public). Readiness tool: drafts only, no regulator filings, no compliance claims.
+## Original crew
 
-## Done
+- **Omega workflow and scheduling are wired in.** The [orchestrator](../src/crew/orchestrator.ts) resumes per-item exposure analysis from `workflow-checkpoint.json`. While waiting for feed items it calls the [Omega scheduler](../src/crew/schedule.ts) (`runDueOmegaDurableTaskSchedules`) for heartbeat and Scribe intervals. `schedule-queue.json` persists schedule keys and last queued times. The crew executes due tasks in-process, not in a standalone `DurableRunWorker`. A queued key is not proof that execution finished; this is not exactly-once delivery. See the [workflow](../test/omega-workflow.test.ts) and [schedule](../test/schedule.test.ts) tests.
+- **Model output is advisory.** In the [local Omega trial](evidence/omega-agents.txt), all five agents participated on 9/9 advisories in fixed order versus 0/9 with model-selected handoffs. This was a mock publishing setup, not an interactive CLI setup test. [Local Tirion trials](evidence/tirion-local.txt) used throwaway repositories. The [verifier](../src/crew/verifier.ts) requires passing tests, an `OK` Sonar gate for the tested commit and no human-review flag. GitHub merging also requires `HZ_PUBLISH=1`.
+- **Exposure is per release.** The [archaeologist](../src/crew/archaeologist.ts) uses npm lockfiles v2/v3; missing or unsupported locks yield `unknown`. JS/TS imports, possible vendored copies and base-image references are supplementary static signals. They do not change the lockfile verdict, establish runtime reachability or exclude unrecognized copies.
+- **Evidence is scenario-specific.** The [103-entry ledger verification](evidence/verify-ledger-final.txt) records a historical replay with publishing and no restart. The [restart drill](evidence/restart-long.md) and [live KEV/OSV check](evidence/live-mode.txt) are separate exercises, not evidence of an interrupted live publishing run.
 
-- Contracts (`src/contracts/types.ts`, `contracts/*.schema.json`), ledger (hash chain, clock template, verify), state (atomic checkpoint, resume, torn-tail repair).
-- I1 to I5 tests, including a real SIGKILL test; `scripts/pull-the-plug.sh` passes. `start-unattended.sh` and `mock-mode.sh` both run (exit 0).
-- Replay feed with persisted progress; Watcher alias-set dedupe; Scribe hourly tick; Morning Report (HTML + markdown); CLI (start, replay, verify-ledger, report).
-- Teammate modules merged from main: real archaeologist, Tirion wrapper, fixer, verifier with Sonar gate.
-- Live mode: `HZ_MODE=live` now reads CISA KEV, resolves npm packages and aliases via OSV (`src/feed/live.ts`). Unit-tested with mapped records; not run against the network.
-- Sonar real gate read (`src/sonar/gate.ts`; the duplicate `src/sonar/api.ts` was removed), optional Ollama summary (`HZ_LLM_MODEL`), tests for each. CI and SonarQube Cloud scan pass on PR #3.
-- Windows test fix: `test/helpers.ts` now uses Git Bash and relative posix paths. Local run: 77 passed, 2 skipped, 0 failed.
+## Local pilot and remaining work
 
-## Local model measurements (RTX 4050 Laptop, 6 GB)
+- The [inventory](platform-inventory.md) reads selected npm, PyPI, Maven, Go and OCI declarations. The [monitor](../src/platform/monitor.ts) matches a supplied catalog or optional OSV lookups. OCI needs exact catalog entries; a `FROM` reference is not a layer or OS-package scan. Review warnings and missing inputs. No findings does not mean safe.
+- [Pin proposals](platform-remediation.md) include byte-level checks, not runtime compatibility tests. The separate trusted backport command can run a supplied regression check in a temporary clone; it is not a sandbox. Broader compatibility and runtime reachability still need independent verification.
+- `review` records a local, unauthenticated decision bound to the repository, ref, revision, finding and proposal. Blocked changes cannot be approved. Changed inputs require fresh review. This is not merge authority. Shared approvals still need authenticated reviewers, authorization and a durable audit trail. [Team delivery](platform-delivery.md) requires explicit `notify --send`; a message is not approval.
+- [Evidence bundles](../src/platform/evidence.ts) include a report, dashboard, CycloneDX component list, regulatory draft and eligible patch/check files. `npm run platform -- verify` checks the latest generation against local state. Archive a trusted copy separately: replacing both the state and hashes can defeat local verification. The [pilot procedure](PLATFORM.md) uses synthetic inputs, not proof of a deployed service.
 
-- `qwen2.5:7b-instruct`: about 1 token/s. Too slow (spills to CPU).
-- `qwen2.5:3b`: about 52 tokens/s generation, 188 tokens/s prompt eval. Use this one: `HZ_LLM_MODEL=qwen2.5:3b`.
+## EU Cyber Resilience Act: draft clock only
 
-## Left for future scope
+The [clock template](../config/hourzero.config.json) models the manufacturer vulnerability path in Regulation (EU) 2024/2847, Article 14(2). The European Commission’s [reporting guidance](https://digital-strategy.ec.europa.eu/en/policies/cra-reporting) and [CRA summary](https://digital-strategy.ec.europa.eu/en/policies/cra-summary) are scope and timing references, not a legal determination for a particular product.
 
-- Omega workflow: `src/crew/omega.ts` is still a stub; the orchestrator is plain TypeScript. Needs `omega setup` (Ollama) and `omega chat --model ollama:qwen2.5:3b` with a tool-call task. Not run.
-- Scheduling through recipe 41 (`runDueOmegaDurableTaskSchedules`, `DurableRunWorker`); heartbeat and hourly tick still run in-process.
-- Point Tirion at the local model and bump one dependency in a throwaway repo. Not run.
-- Check the 24h/72h deadline template against current official guidance.
-- Not covered: vendored code, base images, reachability.
-
-## Tirion on local model (measured)
-
-TIRION_BUILD_PROVIDER_PROFILE=ollama TIRION_BUILD_BASE_MODEL=qwen2.5:3b tirion --prompt ... bumped left-pad 1.2.0 to 1.3.0 in a throwaway repo (42s, 4 tool calls, 0 USD). The 3B model also reformatted package.json and asked to commit/push; the fixer wrapper must check the diff (it already rejects edits outside package.json/package-lock.json) and never rely on the model to stop.
-
-## Still open
-
-- Orchestrator calls omega-workflow.ts per advisory (passes the advisory and canonical id, resumes from `workflow-checkpoint.json` after a restart) and schedule.ts for heartbeat and Scribe ticks (last run time kept in `schedule-queue.json`, so each interval fires every time, not once).
-- omega setup / omega chat with Ollama not run (interactive CLI).
+- From **11 September 2026**, for an actively exploited vulnerability in an in-scope product with digital elements, manufacturers must act without undue delay. The early warning is due within **24 hours** and the vulnerability notification within **72 hours**, both from awareness, not 72 hours after the warning.
+- The final vulnerability report is due no later than **14 days after a corrective or mitigating measure becomes available**, not after awareness. The template does not calculate it. Severe incidents have a separate path, with a final report within one month of the incident notification. Open-source software stewards have separate obligations from 11 December 2027. Neither path is modeled here.
+- The crew uses the time it observed an advisory. The pilot uses first observation per repository and advisory ID in retained state. A feed match or scan timestamp proves neither exploitation in the product nor legal awareness. A human must establish applicability, evidence, actual awareness and deadlines, complete the reports and submit any required notifications through the CRA Single Reporting Platform. Hour Zero does not file or certify compliance.

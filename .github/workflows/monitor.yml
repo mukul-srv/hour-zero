@@ -1,0 +1,35 @@
+name: Hour Zero dependency monitor
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */6 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: hour-zero-main-monitor
+  cancel-in-progress: false
+jobs:
+  monitor:
+    if: github.repository == 'mukul-srv/hour-zero' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check root lockfile against a fresh offline npm advisory database
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 -o osv-scanner https://github.com/google/osv-scanner/releases/download/v2.8.1/osv-scanner_linux_amd64
+          echo '57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f  osv-scanner' | sha256sum --check
+          chmod +x osv-scanner
+          cd "$GITHUB_WORKSPACE"
+          status=0
+          "$RUNNER_TEMP/osv-scanner" scan source --offline --download-offline-databases --all-packages --lockfile package-lock.json --format json --output-file "$RUNNER_TEMP/osv.json" || status=$?
+          node --import tsx scripts/monitor-main.mjs "$RUNNER_TEMP/osv.json" "$status"

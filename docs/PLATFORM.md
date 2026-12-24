@@ -43,6 +43,10 @@ Omit `--every` for one pass. The optional interval is 60–86400 seconds after c
 - `*.patch` and `*.check.cjs` accompany eligible cases. Inspect them privately. [Patch, regression and rollback procedure](platform-remediation.md). These select published compatible-looking pins, not arbitrary source-code backports. The tests verify manifest bytes, not runtime compatibility. Use isolated CI before adoption.
 - `hashes.json` covers outputs. `verify` checks the latest generation against the local pointer. This detects changes, not malicious replacement of both state and hashes. Archive a trusted copy separately. Treat exports as sensitive: names, paths, findings and diff context may be private. Do not publish bundles. Common credential patterns block patching but are not a complete secret scanner.
 
+## Hosted dependency monitor
+
+[monitor.yml](../.github/workflows/monitor.yml) checks this repository's root `package-lock.json` on `main` every six hours, or on manual dispatch. It downloads the public npm advisory database and matches it on the runner, so no dependency names are sent to OSV. It has read-only access, publishes no evidence bundle and never reads or writes `runs/`. A failed job means an advisory matched, coverage was incomplete or the scan itself failed. Each run starts fresh, so it keeps no first-seen dates or review decisions. To stop it, disable the workflow in GitHub Actions.
+
 ## Optional live adapters — off by default
 
 These are setup instructions, not a live deployment. Use a separate `HZ_PLATFORM_DIR` and obtain approval before enabling them.

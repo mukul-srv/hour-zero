@@ -1,0 +1,57 @@
+// A snapshot contains data only. Never execute a monitored repository's code.
+export interface Snapshot {
+  repo: string;
+  ref: string;
+  revision: string;
+  files: Record<string, string>;
+  warnings: string[];
+}
+
+export interface Component {
+  ecosystem: 'npm' | 'PyPI' | 'Maven' | 'Go' | 'OCI';
+  name: string;
+  version: string;
+  path: string;
+}
+
+export interface Finding extends Component {
+  id: string;
+  summary: string;
+  fixes: string[];
+  firstSeen: string;
+}
+
+export interface Inventory {
+  components: Component[];
+  warnings: string[];
+}
+
+export interface Proposal {
+  status: 'review' | 'blocked';
+  reason: string;
+  target?: string;
+  patch?: string;
+  regression?: string;
+  rollback: string;
+}
+
+export interface Case extends Finding {
+  repo: string;
+  ref: string;
+  revision: string;
+  proposal: Proposal;
+  deadline: string;
+  reviewUrl?: string;
+}
+
+export interface Assessment extends Inventory {
+  repo: string;
+  ref: string;
+  revision: string;
+  cases: Case[];
+}
+
+export interface Report {
+  generatedAt: string;
+  assessments: Assessment[];
+}

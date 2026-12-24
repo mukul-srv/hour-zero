@@ -2,6 +2,10 @@
 
 This is a post-event, read-only path alongside the original npm crew. It reads manifests, not application code. It does not install packages, execute target projects, publish PRs, merge, deploy or file reports. No GitHub, OSV or notification requests occur in `pilot`.
 
+## Public demo without connected accounts
+
+Use the synthetic pilot dashboard and `npm run platform -- preview` for labeled Slack, Teams and Jira examples. No accounts, saved state, webhooks or tokens are required for previews. For static hosting, publish only a reviewed synthetic `dashboard.html`, never the evidence directory. Review commands shown on the page are local instructions, not public approval controls. Real approvals need a separate authenticated service, reviewer permissions and durable audit records. Live notifications need only the destination you choose; see [delivery setup](platform-delivery.md).
+
 ## Run the pilot
 
 From the project root, using Node 22.18+ with built-in `node:sqlite` and the README setup:
@@ -45,7 +49,18 @@ Omit `--every` for one pass. The optional interval is 60–86400 seconds after c
 
 ## Hosted dependency monitor
 
-[monitor.yml](../.github/workflows/monitor.yml) checks this repository's root `package-lock.json` on `main` every six hours, or on manual dispatch. It downloads the public npm advisory database and matches it on the runner, so no dependency names are sent to OSV. It has read-only access, publishes no evidence bundle and never reads or writes `runs/`. A failed job means an advisory matched, coverage was incomplete or the scan itself failed. Each run starts fresh, so it keeps no first-seen dates or review decisions. To stop it, disable the workflow in GitHub Actions.
+[monitor.yml](../.github/workflows/monitor.yml) checks this repository's root `package-lock.json` on `main` every six hours, or on manual dispatch. It downloads the public npm advisory database and matches it on the runner, so no dependency names are sent to OSV. The scan job has read-only access and excludes `runs/` from checkout. On relevant changes to `main`, it also refreshes the demo. A separate job stages three static demo files plus `metrics.json` (component count, match count, timestamp and run URL only). Only the final Pages deployment job can publish. No evidence bundles, patches or package lists are published. An incomplete scan leaves the previous timestamp intact; a verified match updates the counts and fails the monitor. A failed job means an advisory matched, coverage was incomplete or the scan itself failed. Each run starts fresh, so it keeps no first-seen dates or review decisions. To stop it, disable the workflow in GitHub Actions.
+
+## Deeper offline checks
+
+For resolved transitive packages beyond the pilot’s manifest subset, run the following against a trusted source tree with complete lockfiles or an exported local image archive. Use OSV-Scanner v2.8.1 (the release pinned by the monitor) and provision the relevant offline databases first. These checks do not execute the image or install dependencies. Keep JSON reports private.
+
+```sh
+osv-scanner scan source --offline --recursive --all-packages --format json --output-file dependencies.json ./checkout
+osv-scanner scan image --offline --archive --all-packages --format json --output-file image.json ./image.tar
+```
+
+Treat errors and missing ecosystems as unknown coverage. Review the extracted inventory against the expected OS and application packages; absence of matches does not establish runtime reachability. These are separate checks, not part of the scheduled npm job.
 
 ## Optional live adapters — off by default
 

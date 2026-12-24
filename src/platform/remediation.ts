@@ -48,15 +48,15 @@ function linePin(text: string, f: Finding) {
   for (const line of text.split('\n')) {
     let match;
     if (f.ecosystem === 'PyPI') {
-      match = /^\s*([\w.-]+)\s*==\s*([^\s#]+)(?:\s+#.*)?\s*$/d.exec(line);
+      match = /^\s*([\w.-]+)\s*==\s*([^\s#]+)(?:\s+#.*)?$/d.exec(line.trimEnd());
       const name = /^\s*([\w.-]+)/.exec(line)?.[1];
       if (!name || normalize(name) !== normalize(f.name)) match = null;
       else if (!match) return;
     } else if (f.ecosystem === 'Go') {
       if (/^\s*require\s*\(\s*$/.test(line)) block = true;
       if (/^\s*\)/.test(line)) block = false;
-      match = block ? /^\s*([\w./-]+)\s+v(\S+)(?:\s+\/\/.*)?\s*$/d.exec(line)
-        : /^\s*require\s+([\w./-]+)\s+v(\S+)(?:\s+\/\/.*)?\s*$/d.exec(line);
+      match = block ? /^\s*([\w./-]+)\s+v(\S+)(?:\s+\/\/.*)?$/d.exec(line.trimEnd())
+        : /^\s*require\s+([\w./-]+)\s+v(\S+)(?:\s+\/\/.*)?$/d.exec(line.trimEnd());
       if (match?.[1] !== f.name) match = null;
     } else if (f.ecosystem === 'OCI') {
       match = /^\s*FROM\s+([\w./-]+(?::\d+\/[\w./-]+)?):([^\s@]+)(?:\s+AS\s+[\w.-]+)?\s*$/di.exec(line);
@@ -127,7 +127,7 @@ export function propose(snapshot: Snapshot, finding: Finding): Proposal {
   }
   const next = choose(finding);
   if (!next) return blocked('No newer compatible stable fix; review version ranges and breaking changes manually.');
-  if ((ecosystem === 'Go' && /(^|\n)\s*(replace|exclude)\b/.test(text)) ||
+  if ((ecosystem === 'Go' && /^[^\S\n]*(replace|exclude)\b/m.test(text)) ||
       (ecosystem === 'OCI' && /<<|[\\`]\s*\n/.test(text)) ||
       (ecosystem === 'PyPI' && /\\\s*\n/.test(text))) return blocked('Complex manifest requires manual review.');
   const offset = ecosystem === 'Maven' ? mavenPin(text, finding)

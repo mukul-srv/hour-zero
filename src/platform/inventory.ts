@@ -20,7 +20,7 @@ export function isManifest(path: string): boolean {
 export function inventory(files: Record<string, string>): Inventory {
   const components: Component[] = [];
   const warnings = new Set<string>();
-  for (const path of Object.keys(files).sort()) {
+  for (const path of Object.keys(files).sort((a, b) => a.localeCompare(b, 'en'))) {
     const parser = parserFor(path);
     if (!parser) continue;
     const [ecosystem, parse] = parser;

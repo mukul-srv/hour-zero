@@ -2,6 +2,10 @@
 
 This is a post-event, read-only path alongside the original npm crew. It reads manifests, not application code. It does not install packages, execute target projects, publish PRs, merge, deploy or file reports. No GitHub, OSV or notification requests occur in `pilot`.
 
+## Public demo without connected accounts
+
+Use the synthetic pilot dashboard and `npm run platform -- preview` for labeled Slack, Teams and Jira examples. No accounts, saved state, webhooks or tokens are required for previews. For static hosting, publish only a reviewed synthetic `dashboard.html`, never the evidence directory. Review commands shown on the page are local instructions, not public approval controls. Real approvals need a separate authenticated service, reviewer permissions and durable audit records. Live notifications need only the destination you choose; see [delivery setup](platform-delivery.md).
+
 ## Run the pilot
 
 From the project root, using Node 22.18+ with built-in `node:sqlite` and the README setup:

@@ -33,6 +33,16 @@ const { components, warnings, cases } = assessment;
 if (warnings.length || !components.length || components.length !== scanned.size ||
     components.some(c => !scanned.has(`${c.name}@${c.version}`))) throw new Error('Incomplete lockfile coverage');
 console.log(`Verified ${components.length} npm components; ${cases.length} advisory matches.`);
-if (cases.length !== catalog.length || status !== '0' || cases.length) {
+if (cases.length !== catalog.length || (status === '1') !== (cases.length > 0)) {
+  throw new Error('Inconsistent scanner result');
+}
+if (process.env.GITHUB_OUTPUT) {
+  const { GITHUB_OUTPUT, GITHUB_RUN_ID } = process.env;
+  if (!GITHUB_RUN_ID || !/^\d+$/.test(GITHUB_RUN_ID)) throw new Error('Missing workflow run ID');
+  const metrics = { components: components.length, matches: cases.length, checkedAt: new Date().toISOString(),
+    url: `https://github.com/mukul-srv/hour-zero/actions/runs/${GITHUB_RUN_ID}` };
+  writeFileSync(GITHUB_OUTPUT, `metrics=${JSON.stringify(metrics)}\n`, { flag: 'a' });
+}
+if (cases.length) {
   throw new Error('Dependency review required. Reproduce locally with OSV-Scanner.');
 }

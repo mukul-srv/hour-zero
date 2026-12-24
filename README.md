@@ -1,7 +1,8 @@
 # ![Hour Zero — Overnight vulnerability response](docs/hour-zero.svg)
 
 <p align="center">
-  <strong><a href="runs/unattended-2/morning-report.md">Morning Report</a></strong> &nbsp; · &nbsp;
+  <strong><a href="https://mukul-srv.github.io/hour-zero/">Try First Light</a></strong> &nbsp; · &nbsp;
+  <a href="runs/unattended-2/morning-report.md">Morning Report</a> &nbsp; · &nbsp;
   <a href="#quickstart">Quickstart</a> &nbsp; · &nbsp;
   <a href="#how-the-crew-works">Architecture</a> &nbsp; · &nbsp;
   <a href="runs/unattended-2/steps.log">Run log</a> &nbsp; · &nbsp;
@@ -69,6 +70,14 @@ To resume your own interrupted replay, repeat its command with the same `--run-i
 **Omega runs the workflow.** The [orchestrator](src/crew/orchestrator.ts) uses checkpoints for exposure analysis and scheduled heartbeats and report updates. The [five Omega agents](src/crew/omega.ts) review advisories in a fixed order when a model is configured. All five participated on [9 of 9 advisories](docs/evidence/omega-agents.txt). Their notes can be wrong, so code decides exposure and merge eligibility.
 
 **Tirion edits; SonarQube gates.** All five published fixes came through Tirion. The [local model trials](docs/evidence/tirion-local.txt) included 12 successful pins with retries allowed and a separate 7B run. A deterministic fallback requires human review. Failed tests, missing analysis, or a gate other than `OK` block merging. The [sample PR project](https://sonarcloud.io/dashboard?id=mukul-srv_hour-zero-sample-app) is separate from Hour Zero’s own main-branch gate.
+
+## First Light · Interactive demo
+
+Explore five synthetic incidents, review a proposed backport, and see why two changes stay blocked. Try Slack, Teams and Jira previews without connecting any accounts. Decisions live only in your browser tab. The separate scan panel shows verified totals from the root npm lockfile on `main`, not the fictional incidents.
+
+To try the [static demo](demo/index.html) locally, serve only the `demo` directory with `python -m http.server 8000 --bind 127.0.0.1 --directory demo` and open the address printed by Python. Scan totals are unavailable locally unless you supply `metrics.json`; the hosted monitor generates it after each complete assessment.
+
+Operator tools: [verified backports](docs/platform-remediation.md) · [GitHub review check](docs/review-check.md) · [draft reporting clocks](docs/platform-deadlines.md) · [scope and limits](docs/STATUS.md)
 
 ## Local platform pilot
 

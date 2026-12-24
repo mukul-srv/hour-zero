@@ -1,0 +1,42 @@
+[
+  {
+    "id": "PILOT-001",
+    "ecosystem": "npm",
+    "name": "@pilot/route-card",
+    "version": "1.3.2",
+    "summary": "Route cards render unescaped stop labels.",
+    "fixes": ["1.3.3"]
+  },
+  {
+    "id": "PILOT-002",
+    "ecosystem": "Maven",
+    "name": "invalid.pilot:route-reader",
+    "version": "2.1.5",
+    "summary": "The route reader accepts oversized waypoint lists.",
+    "fixes": ["2.1.6"]
+  },
+  {
+    "id": "PILOT-003",
+    "ecosystem": "PyPI",
+    "name": "pilot-signal-decoder",
+    "version": "3.2.4",
+    "summary": "Malformed signal headers stall decoding. A fix was backported to 3.2.5.",
+    "fixes": ["3.3.1", "3.2.5"]
+  },
+  {
+    "id": "PILOT-004",
+    "ecosystem": "Go",
+    "name": "pilot.invalid/frame-stream",
+    "version": "v1.6.0",
+    "summary": "The stream reader panics on truncated frames.",
+    "fixes": ["v1.6.1"]
+  },
+  {
+    "id": "PILOT-005",
+    "ecosystem": "OCI",
+    "name": "registry.pilot.invalid/collector-base",
+    "version": "1.7.3",
+    "summary": "The collector image runs with unnecessary privileges.",
+    "fixes": ["2.0.0"]
+  }
+]

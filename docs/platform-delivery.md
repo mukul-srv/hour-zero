@@ -1,5 +1,9 @@
 # Local pilot: outbound notifications
 
+`npm run platform -- preview` prints simulated Slack, Teams and Jira JSON for the first finding in the bundled synthetic pilot. It uses a placeholder dashboard and Jira project, needs no credentials or prior scan, reads no saved evidence, writes no state and sends nothing. It accepts no flags.
+
+## Live delivery
+
 Only the explicit CLI `notify` action should call `deliver`. Scans, reviews and dashboard views do not opt in. Use a private state directory and set the following variables in the process environment, not in tracked files. Select only destinations authorized to receive vulnerability metadata.
 
 - `HZ_NOTIFY_TARGETS`: comma-separated `slack`, `teams`, `jira` (no default).

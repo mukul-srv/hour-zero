@@ -6,12 +6,12 @@ import { parseArgs } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseNotices } from './advisories.js';
 import { dashboard } from './dashboard.js';
-import { deliver } from './delivery.js';
+import { deliver, preview } from './delivery.js';
 import { load, save, type Bundle } from './evidence.js';
 import { decide, digest, scan, type MonitorOptions } from './monitor.js';
 import { validateTarget, type Target } from './snapshot.js';
 
-const usage = `npm run platform -- pilot | verify | review KEY approved|rejected REVIEWER | notify --send
+const usage = `npm run platform -- pilot | preview | verify | review KEY approved|rejected REVIEWER | notify --send
   scan --targets FILE [--catalog FILE] [--github] [--osv] [--every SECONDS]
   HZ_PLATFORM_DIR defaults to work/platform. No external access without explicit flags.`;
 const read = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'));
@@ -33,6 +33,8 @@ function optionsFor(file: string, catalog: string | undefined, live: boolean, gi
   if (!catalog && !live) throw new Error('Choose --catalog or explicitly enable --osv');
   return { targets, live, github, catalog: catalog ? parseNotices(read(catalog)) : [] };
 }
+
+const pilotOptions = () => optionsFor('fixtures/platform/targets.json', 'fixtures/platform/advisories.json', false, false);
 
 async function refresh(root: string, options: MonitorOptions): Promise<Bundle> {
   const source = `${options.live ? 'OSV' : 'offline'} / catalog SHA-256 ${digest(JSON.stringify(options.catalog))}`;
@@ -58,10 +60,17 @@ export async function platform(args: string[], root = resolve(process.env.HZ_PLA
   } });
   const [cmd, key, decision, reviewer] = positionals;
   if (!cmd || cmd === 'help') { console.log(usage); return; }
-  if (!['scan', 'pilot', 'verify', 'review', 'notify'].includes(cmd) || positionals.length !== (cmd === 'review' ? 4 : 1)) throw new Error(usage);
+  if (!['scan', 'pilot', 'preview', 'verify', 'review', 'notify'].includes(cmd) || positionals.length !== (cmd === 'review' ? 4 : 1)) throw new Error(usage);
   if (cmd !== 'scan' && Object.keys(values).some(k => cmd !== 'notify' || k !== 'send')) throw new Error(usage);
   if (cmd === 'notify' ? !values.send : values.send) throw new Error('Only notify --send can deliver reports');
   if (cmd === 'scan' && !values.targets) throw new Error('Specify --targets FILE');
+  if (cmd === 'preview') {
+    const report = await scan(pilotOptions(), { firstSeen: {}, reviews: {} });
+    const item = report.assessments.flatMap(a => a.cases)[0];
+    if (!item) throw new Error('No synthetic pilot case to preview');
+    console.log(JSON.stringify({ simulation: 'Synthetic pilot; nothing sent', ...preview(item) }, null, 2));
+    return;
+  }
   const seconds = Number(values.every ?? '0');
   if (values.every !== undefined && (!Number.isInteger(seconds) || seconds < 60 || seconds > 86400)) throw new Error('Interval must be 60–86400 seconds');
   const run = () => exclusive(root, async () => {
@@ -77,7 +86,7 @@ export async function platform(args: string[], root = resolve(process.env.HZ_PLA
       decide(bundle.report, bundle.history, key!, decision!, reviewer!);
     } else {
       const config = cmd === 'pilot'
-        ? optionsFor('fixtures/platform/targets.json', 'fixtures/platform/advisories.json', false, false)
+        ? pilotOptions()
         : optionsFor(values.targets!, values.catalog, !!values.osv, !!values.github);
       bundle = await refresh(root, config);
       bundle.report.scope = cmd === 'pilot' ? 'Local pilot · synthetic advisories' : config.live ? 'Live OSV lookup' : 'Local advisory catalog only';

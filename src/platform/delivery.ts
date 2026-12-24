@@ -10,27 +10,44 @@ interface Target {
   payload: (summary: string) => object;
 }
 
+function slackPayload(summary: string, dashboard: string) {
+  return {
+    text: `${summary} ${dashboard}`, mrkdwn: false, unfurl_links: false, unfurl_media: false,
+    blocks: [
+      { type: 'section', text: { type: 'plain_text', text: summary } },
+      { type: 'actions', elements: [{ type: 'button', text: { type: 'plain_text', text: 'Open dashboard' }, url: dashboard }] },
+    ],
+  };
+}
+
+function teamsPayload(summary: string, dashboard: string) {
+  return { type: 'message', attachments: [{
+    contentType: 'application/vnd.microsoft.card.adaptive', content: {
+      type: 'AdaptiveCard', version: '1.2', body: [{ type: 'TextBlock', text: summary, wrap: true }],
+      actions: [{ type: 'Action.OpenUrl', title: 'Open dashboard', url: dashboard }],
+    },
+  }] };
+}
+
+function jiraPayload(summary: string, dashboard: string, project: string) {
+  return { fields: {
+    project: { key: project }, issuetype: { name: 'Task' }, summary,
+    description: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [
+      { type: 'text', text: 'Open Hour Zero dashboard', marks: [{ type: 'link', attrs: { href: dashboard } }] },
+    ] }] },
+  } };
+}
+
 function destination(name: string, env: NodeJS.ProcessEnv, dashboard: string): Target | undefined {
   if (name === 'slack') {
     const url = env.HZ_SLACK_WEBHOOK_URL ?? '';
     if (!/^https:\/\/hooks\.slack\.com\/services\/[\w-]+\/[\w-]+\/[\w-]+$/.test(url)) return;
-    return { url, payload: summary => ({
-      text: `${summary} ${dashboard}`, mrkdwn: false, unfurl_links: false, unfurl_media: false,
-      blocks: [
-        { type: 'section', text: { type: 'plain_text', text: summary } },
-        { type: 'actions', elements: [{ type: 'button', text: { type: 'plain_text', text: 'Open dashboard' }, url: dashboard }] },
-      ],
-    }) };
+    return { url, payload: summary => slackPayload(summary, dashboard) };
   }
   if (name === 'teams') {
     const url = env.HZ_TEAMS_WEBHOOK_URL ?? '';
     if (!/^https:\/\/[a-z0-9-]+\.environment\.api\.powerplatform\.com(?::443)?\/powerautomate\/automations\/direct\/workflows\/[\w-]+\/triggers\/manual\/paths\/invoke\?[\w%=&.+/-]+$/.test(url) || !new URL(url).searchParams.get('sig')) return;
-    return { url, payload: summary => ({ type: 'message', attachments: [{
-      contentType: 'application/vnd.microsoft.card.adaptive', content: {
-        type: 'AdaptiveCard', version: '1.2', body: [{ type: 'TextBlock', text: summary, wrap: true }],
-        actions: [{ type: 'Action.OpenUrl', title: 'Open dashboard', url: dashboard }],
-      },
-    }] }) };
+    return { url, payload: summary => teamsPayload(summary, dashboard) };
   }
   if (name === 'jira') {
     const { HZ_JIRA_SITE: site = '', HZ_JIRA_PROJECT: project = '', HZ_JIRA_EMAIL: email = '', HZ_JIRA_TOKEN: token } = env;
@@ -39,12 +56,7 @@ function destination(name: string, env: NodeJS.ProcessEnv, dashboard: string): T
     return {
       url: `${site}/rest/api/3/issue`, project,
       authorization: `Basic ${Buffer.from(`${email}:${token}`).toString('base64')}`,
-      payload: summary => ({ fields: {
-        project: { key: project }, issuetype: { name: 'Task' }, summary,
-        description: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [
-          { type: 'text', text: 'Open Hour Zero dashboard', marks: [{ type: 'link', attrs: { href: dashboard } }] },
-        ] }] },
-      } }),
+      payload: summary => jiraPayload(summary, dashboard, project),
     };
   }
 }
@@ -57,6 +69,16 @@ function summarize(item: Case): string {
   const action = item.proposal.status === 'review' ? 'Review proposed fix' : 'Investigate blocked fix';
   const due = new Date(item.deadline).toISOString();
   return `Hour Zero: ${id}. ${action} by ${due}. Case ${digest([item.key]).slice(0, 12)}`;
+}
+
+export function preview(item: Case) {
+  const summary = `[SIMULATED] ${summarize(item)}`;
+  const dashboard = 'https://dashboard.invalid/pilot';
+  return {
+    slack: slackPayload(summary, dashboard),
+    teams: teamsPayload(summary, dashboard),
+    jira: jiraPayload(summary, dashboard, 'DEMO'),
+  };
 }
 
 async function sent(path: string): Promise<boolean> {

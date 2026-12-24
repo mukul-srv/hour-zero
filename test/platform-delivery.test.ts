@@ -2,6 +2,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { platform } from '../src/platform/cli.js';
 import { deliver } from '../src/platform/delivery.js';
 import type { Case, Report } from '../src/platform/types.js';
 
@@ -28,8 +29,35 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'hz-delivery-'));
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   await rm(dir, { force: true, recursive: true });
+});
+
+it('previews only simulated pilot payloads without using destinations or state', async () => {
+  const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  for (const key of Object.keys(env)) vi.stubEnv(key, undefined);
+  await platform(['preview'], dir);
+  for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
+  await platform(['preview'], dir);
+  expect(log).toHaveBeenCalledTimes(2);
+  for (const [output] of log.mock.calls) {
+    const { simulation, slack, teams, jira } = JSON.parse(output);
+    expect(simulation).toBe('Synthetic pilot; nothing sent');
+    const summary = jira.fields.summary;
+    expect(summary).toMatch(/^\[SIMULATED\] Hour Zero: Advisory\./);
+    expect(jira.fields.project.key).toBe('DEMO');
+    expect(slack.blocks[0].text.text).toBe(summary);
+    expect(teams.attachments[0].content.body[0].text).toBe(summary);
+    expect(output).toContain('https://dashboard.invalid/pilot');
+    expect(output).not.toMatch(/secret|example|Authorization|@pilot|PILOT-/);
+  }
+  for (const flag of ['--send', '--github', '--osv', '--targets=other', '--catalog=other']) {
+    await expect(platform(['preview', flag], dir)).rejects.toThrow();
+  }
+  expect(post).not.toHaveBeenCalled();
+  expect(await readdir(dir)).toEqual([]);
 });
 
 it('never requests action for decisions already recorded', async () => {

@@ -41,7 +41,8 @@ export interface Case extends Finding {
   revision: string;
   proposal: Proposal;
   deadline: string;
-  reviewUrl?: string;
+  key: string;
+  review?: { decision: 'approved' | 'rejected'; reviewer: string; at: string };
 }
 
 export interface Assessment extends Inventory {

@@ -6,12 +6,14 @@ import { parseArgs } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseNotices } from './advisories.js';
 import { dashboard } from './dashboard.js';
+import { draftDeadlines } from './deadlines.js';
 import { deliver, preview } from './delivery.js';
 import { load, save, type Bundle } from './evidence.js';
 import { decide, digest, scan, type MonitorOptions } from './monitor.js';
 import { validateTarget, type Target } from './snapshot.js';
 
 const usage = `npm run platform -- pilot | preview | verify | review KEY approved|rejected REVIEWER | notify --send
+  deadlines --awareness ISO [--measure ISO]
   scan --targets FILE [--catalog FILE] [--github] [--osv] [--every SECONDS]
   HZ_PLATFORM_DIR defaults to work/platform. No external access without explicit flags.`;
 const read = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'));
@@ -54,6 +56,14 @@ async function exclusive(root: string, operation: () => Promise<void>) {
 }
 
 export async function platform(args: string[], root = resolve(process.env.HZ_PLATFORM_DIR || 'work/platform')) {
+  if (args[0] === 'deadlines') {
+    const { values } = parseArgs({ args: args.slice(1), options: {
+      awareness: { type: 'string', multiple: true }, measure: { type: 'string', multiple: true },
+    } });
+    if (values.awareness?.length !== 1 || (values.measure?.length ?? 0) > 1) throw new Error(usage);
+    console.log(JSON.stringify(draftDeadlines(values.awareness[0]!, values.measure?.[0]), null, 2));
+    return;
+  }
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     targets: { type: 'string' }, catalog: { type: 'string' }, every: { type: 'string' },
     github: { type: 'boolean' }, osv: { type: 'boolean' }, send: { type: 'boolean' },

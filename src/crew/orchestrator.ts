@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeF
 import type { AgentWorkflowCheckpoint } from '@future-agi/omega-core';
 import { join } from 'node:path';
 import type { HzConfig } from '../config.js';
-import type { ExposureReport, FixResult, GateResult, LedgerEntry } from '../contracts/types.js';
+import type { Advisory, ExposureReport, FixResult, GateResult, LedgerEntry } from '../contracts/types.js';
 import { factsFor, omegaFromEnv, runCrewTeam, type OmegaSettings } from './omega.js';
 import { runAdvisory } from './omega-workflow.js';
 import { dueOffsetMs, pendingItems } from '../feed/replay.js';
@@ -11,9 +11,9 @@ import { toAdvisory, type Seed, type SeedItem } from '../seed.js';
 import { openRun } from '../state/resume.js';
 import { StateStore, type RunState } from '../state/store.js';
 import { analyseAll } from './archaeologist.js';
-import { proposeFix } from './fixer.js';
+import { effects as direct, type Effects } from './effects.js';
 import { appendSummary, scribeTick } from './scribe.js';
-import { mergeFix, verifyFix } from './verifier.js';
+import type { MergeOutcome } from './verifier.js';
 import { dueTasks, schedulesFor } from './schedule.js';
 import { heartbeat, watch } from './watcher.js';
 
@@ -31,9 +31,37 @@ export interface CrewOptions {
   omega?: OmegaSettings | null;
 }
 
+/** Records each step of a run outside this process. Without one, the ledger alone says what is done. */
+export interface Engine {
+  /**
+   * Returns the recorded result if there is one. The names and order of the steps may depend only on the options of the
+   * crew and on results of earlier steps. `check` runs instead before a step that may already have had its effect:
+   * undefined = it had none.
+   */
+  step<T>(name: string, run: () => Promise<T> | T, check?: () => Promise<T | undefined>): Promise<T>;
+  sleep(ms: number): Promise<void>;
+  /** The recorded time. Only for code between steps: how often the crew waits depends on it. */
+  now(): Date;
+  effects: Effects;
+}
+
+export interface Crew {
+  resumed: boolean;
+  state: RunState;
+  log: (message: string) => void;
+  run: (engine?: Engine) => Promise<void>;
+}
+
 const realSleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 export async function runCrew(opts: CrewOptions): Promise<{ resumed: boolean; state: RunState }> {
+  const { resumed, state, run } = openCrew(opts);
+  await run();
+  return { resumed, state };
+}
+
+/** Opens the run directory. `run` works through the feed; with an engine it can be called again to replay. */
+export function openCrew(opts: CrewOptions): Crew {
   const { runDir, config, seed } = opts;
   const now = opts.now ?? ((): Date => new Date());
   const sleep = opts.sleep ?? realSleep;
@@ -60,38 +88,40 @@ export async function runCrew(opts: CrewOptions): Promise<{ resumed: boolean; st
   // Model reviews run one at a time beside the crew and are only awaited before the final report, so a slow or
   // dead model never holds back awareness, exposure, fix, gate or merge. Nothing below reads their output.
   const omega = opts.omega === undefined ? omegaFromEnv() : opts.omega;
-  let reviews = Promise.resolve();
-  const review = (canonicalId: string): void => {
+  const review = async (canonicalId: string): Promise<void> => {
     if (omega === null || omega === undefined) return;
     const key = `omega:${canonicalId}`;
-    reviews = reviews
-      .then(async () => {
-        if (ledger.find((e) => e.payload['step'] === key) !== undefined) return;
-        const note = await runCrewTeam(omega, factsFor(ledger.entries(), canonicalId));
-        if (note.status !== 'ok') log(`omega team ${note.status} ${canonicalId}: ${note.error ?? `only ${note.agents.join(', ')} ran`}`);
-        await record(key, { actor: 'orchestrator', type: 'note', advisoryId: canonicalId, payload: { event: 'omega-team', ...note } });
-      })
-      .catch((e: unknown) => log(`omega team not recorded ${canonicalId}: ${e instanceof Error ? e.message : String(e)}`));
+    try {
+      if (ledger.find((e) => e.payload['step'] === key) !== undefined) return;
+      const note = await runCrewTeam(omega, factsFor(ledger.entries(), canonicalId));
+      if (note.status !== 'ok') log(`omega team ${note.status} ${canonicalId}: ${note.error ?? `only ${note.agents.join(', ')} ran`}`);
+      await record(key, { actor: 'orchestrator', type: 'note', advisoryId: canonicalId, payload: { event: 'omega-team', ...note } });
+    } catch (e) {
+      log(`omega team not recorded ${canonicalId}: ${e instanceof Error ? e.message : String(e)}`);
+    }
   };
 
-  /** Returns the canonical id it worked on; undefined for a duplicate delivery. */
-  const processItem = async (item: SeedItem): Promise<string | undefined> => {
-    const advisory = toAdvisory(item);
+  // A resumed run acts on the fix and gate already in the ledger: redoing them could open a second PR, or merge on a
+  // result the ledger does not show.
+  const recorded = <T>(step: string): T | undefined => ledger.find((e) => e.payload['step'] === step)?.payload as T | undefined;
+
+  /** Stamps awareness. Returns the canonical id; null for a duplicate delivery. */
+  const becomeAware = async (item: SeedItem, advisory: Advisory): Promise<string | null> => {
     const earlier = ledger.find((e) => e.type === 'awareness' && e.payload['feedItemId'] === item.feedItemId);
-    let canonicalId: string;
     if (earlier !== undefined) {
-      canonicalId = earlier.advisoryId ?? advisory.canonicalId; // resumed after the awareness write
+      const canonicalId = earlier.advisoryId ?? advisory.canonicalId; // resumed after the awareness write
       for (const alias of [canonicalId, ...advisory.aliases]) state.aliasIndex[alias] = canonicalId;
-    } else if (ledger.find((e) => e.payload['step'] === `dup:${item.feedItemId}`) !== undefined) {
-      return;
-    } else {
-      const result = watch(advisory, ledger, state);
-      store.save(state);
-      log(`watcher ${result.kind} ${result.canonicalId} (${item.deliveredAs})`);
-      if (opts.stepDelayMs !== undefined) await sleep(opts.stepDelayMs);
-      if (result.kind === 'duplicate') return;
-      canonicalId = result.canonicalId;
+      return canonicalId;
     }
+    if (recorded(`dup:${item.feedItemId}`) !== undefined) return null;
+    const result = watch(advisory, ledger, state);
+    store.save(state);
+    log(`watcher ${result.kind} ${result.canonicalId} (${item.deliveredAs})`);
+    if (opts.stepDelayMs !== undefined) await sleep(opts.stepDelayMs);
+    return result.kind === 'duplicate' ? null : result.canonicalId;
+  };
+
+  const analyse = async (item: SeedItem, advisory: Advisory, canonicalId: string): Promise<ExposureReport[]> => {
     // Exposure runs as an Omega workflow (recipe 39): checkpoint written after every superstep.
     // After a restart mid-item the saved checkpoint resumes the workflow instead of starting it again.
     const cpFile = join(runDir, 'workflow-checkpoint.json');
@@ -108,22 +138,7 @@ export async function runCrew(opts: CrewOptions): Promise<{ resumed: boolean; st
     for (const exposure of exposures) {
       await record(`exposure:${canonicalId}:${exposure.tag}`, { actor: 'archaeologist', type: 'exposure', advisoryId: canonicalId, payload: { ...exposure } });
     }
-    // A resumed run acts on the fix and gate already in the ledger: redoing them could open a second PR, or merge on a
-    // result the ledger does not show.
-    const recorded = <T>(step: string): T | undefined => ledger.find((e) => e.payload['step'] === step)?.payload as T | undefined;
-    for (const exposure of exposures) {
-      const open = ledger.entries().filter((e) => e.type === 'fix' && e.advisoryId !== canonicalId).map((e) => e.payload as unknown as FixResult);
-      const fix = recorded<FixResult>(`fix:${canonicalId}:${exposure.tag}`) ?? proposeFix(exposure, advisory.package.name, open);
-      if (fix === undefined) continue;
-      await record(`fix:${canonicalId}:${exposure.tag}`, { actor: 'fixer', type: 'fix', advisoryId: canonicalId, payload: { ...fix } });
-      const gate = recorded<GateResult>(`gate:${canonicalId}:${exposure.tag}`) ?? (await verifyFix(fix, now()));
-      await record(`gate:${canonicalId}:${exposure.tag}`, { actor: 'verifier', type: 'gate', advisoryId: canonicalId, payload: { tag: exposure.tag, ...gate } });
-      if (gate.mergeAllowed && ledger.find((e) => e.payload['step'] === `merge:${canonicalId}:${exposure.tag}`) === undefined) {
-        const merged = mergeFix(fix, gate);
-        await record(`merge:${canonicalId}:${exposure.tag}`, { actor: 'verifier', type: 'merge', advisoryId: canonicalId, payload: { tag: exposure.tag, prRef: gate.prRef, mergeAllowed: true, ...merged } });
-      }
-    }
-    return canonicalId;
+    return exposures;
   };
 
   const heartbeatMs = (config.heartbeatMinutes * 60_000) / config.replaySpeedup;
@@ -132,37 +147,98 @@ export async function runCrew(opts: CrewOptions): Promise<{ resumed: boolean; st
   const schedules = schedulesFor(config.heartbeatMinutes / config.replaySpeedup, config.scribeMinutes / config.replaySpeedup, state.t0);
   const queueFile = join(runDir, 'schedule-queue.json');
 
-  // A kill can land after an item was delivered but before its review was written.
-  for (const e of ledger.entries()) {
-    if (e.type === 'awareness' && e.advisoryId !== undefined && state.delivered.includes(String(e.payload['feedItemId']))) review(e.advisoryId);
-  }
+  const run = async (engine?: Engine): Promise<void> => {
+    const step: Engine['step'] = engine?.step ?? (async (_name, body) => body());
+    const wait = engine?.sleep ?? sleep;
+    const clock = engine?.now ?? now;
+    const effects = engine?.effects ?? direct;
 
-  for (const item of pendingItems(seed.items, state.delivered)) {
-    const due = t0 + dueOffsetMs(item, config.replaySpeedup);
-    while (now().getTime() < due) {
-      await sleep(Math.max(1, Math.min(due - now().getTime(), heartbeatMs)));
-      const dueNow = await dueTasks(queueFile, schedules, now().toISOString());
-      if (dueNow.includes('heartbeat') && now().getTime() < due) {
-        heartbeat(ledger, { waitingFor: item.feedItemId });
-        log(`watcher heartbeat (waiting for ${item.feedItemId})`);
+    /** Returns the canonical id it worked on; null for a duplicate delivery. */
+    const processItem = async (item: SeedItem): Promise<string | null> => {
+      const advisory = toAdvisory(item);
+      const canonicalId = await step(`aware:${item.feedItemId}`, () => becomeAware(item, advisory));
+      if (canonicalId === null) return null;
+      const exposures = await step(`exposure:${canonicalId}`, () => analyse(item, advisory, canonicalId));
+      for (const exposure of exposures) {
+        const on = `${canonicalId}:${exposure.tag}`;
+        // Safe to repeat: the branch name is the key, and the Fixer reuses the branch and its open PR.
+        const fix = await step(`fix:${on}`, async () => {
+          const open = ledger.entries().filter((e) => e.type === 'fix' && e.advisoryId !== canonicalId).map((e) => e.payload as unknown as FixResult);
+          const made = recorded<FixResult>(`fix:${on}`) ?? (await effects.proposeFix(exposure, advisory.package.name, open));
+          if (made === undefined) return null;
+          await record(`fix:${on}`, { actor: 'fixer', type: 'fix', advisoryId: canonicalId, payload: { ...made } });
+          return made;
+        });
+        if (fix === null) continue;
+        const gate = await step(`gate:${on}`, async () => {
+          const result = recorded<GateResult>(`gate:${on}`) ?? (await effects.verifyFix(fix, now()));
+          await record(`gate:${on}`, { actor: 'verifier', type: 'gate', advisoryId: canonicalId, payload: { tag: exposure.tag, ...result } });
+          return result;
+        });
+        if (!gate.mergeAllowed) continue;
+        const merged = async (outcome: MergeOutcome): Promise<boolean> => {
+          await record(`merge:${on}`, { actor: 'verifier', type: 'merge', advisoryId: canonicalId, payload: { tag: exposure.tag, prRef: gate.prRef, mergeAllowed: true, ...outcome } });
+          return outcome.merged;
+        };
+        await step(
+          `merge:${on}`,
+          async () => recorded<MergeOutcome>(`merge:${on}`)?.merged ?? merged(await effects.mergeFix(fix, gate)),
+          async () => recorded<MergeOutcome>(`merge:${on}`)?.merged ?? ((await effects.isMerged(gate)) ? merged({ merged: true, how: 'already-merged' }) : undefined),
+        );
       }
-      if (dueNow.includes('scribe-tick')) {
-        scribeTick(ledger, runDir, config, now());
-        log('scribe hourly tick');
+      return canonicalId;
+    };
+
+    // Beside the crew without an engine. With one, a step for each before the final report.
+    let reviews = Promise.resolve();
+    const reviewed: string[] = [];
+    const reviewLater = (canonicalId: string): void => {
+      if (engine === undefined) reviews = reviews.then(() => review(canonicalId));
+      else reviewed.push(canonicalId);
+    };
+    // A kill can land after an item was delivered but before its review was written.
+    if (engine === undefined) {
+      for (const e of ledger.entries()) {
+        if (e.type === 'awareness' && e.advisoryId !== undefined && state.delivered.includes(String(e.payload['feedItemId']))) reviewLater(e.advisoryId);
       }
     }
-    const reviewed = await processItem(item);
-    store.update((s) => {
-      s.delivered.push(item.feedItemId);
-      s.completed.push(`item:${item.feedItemId}`);
-      Object.assign(s.aliasIndex, state.aliasIndex);
+
+    // An engine replays the whole feed and skips what it has recorded.
+    for (const item of pendingItems(seed.items, engine === undefined ? state.delivered : [])) {
+      const due = t0 + dueOffsetMs(item, config.replaySpeedup);
+      while (clock().getTime() < due) {
+        await wait(Math.max(1, Math.min(due - clock().getTime(), heartbeatMs)));
+        await step(`tick:${item.feedItemId}`, async () => {
+          const dueNow = await dueTasks(queueFile, schedules, now().toISOString());
+          if (dueNow.includes('heartbeat') && now().getTime() < due) {
+            heartbeat(ledger, { waitingFor: item.feedItemId });
+            log(`watcher heartbeat (waiting for ${item.feedItemId})`);
+          }
+          if (dueNow.includes('scribe-tick')) {
+            scribeTick(ledger, runDir, config, now());
+            log('scribe hourly tick');
+          }
+        });
+      }
+      const canonicalId = await processItem(item);
+      await step(`delivered:${item.feedItemId}`, () => {
+        if (state.delivered.includes(item.feedItemId)) return;
+        store.update((s) => {
+          s.delivered.push(item.feedItemId);
+          s.completed.push(`item:${item.feedItemId}`);
+          Object.assign(s.aliasIndex, state.aliasIndex);
+        });
+        state.delivered.push(item.feedItemId);
+      });
+      if (canonicalId !== null) reviewLater(canonicalId);
+    }
+    await reviews;
+    for (const canonicalId of reviewed) await step(`review:${canonicalId}`, () => review(canonicalId));
+    await step('final-report', async () => {
+      const verdict = scribeTick(ledger, runDir, config, now());
+      await appendSummary(ledger, runDir, config, now());
+      log(`scribe final tick: chain ${verdict.ok ? 'valid' : 'INVALID'}`);
     });
-    state.delivered.push(item.feedItemId);
-    if (reviewed !== undefined) review(reviewed);
-  }
-  await reviews;
-  const verdict = scribeTick(ledger, runDir, config, now());
-  await appendSummary(ledger, runDir, config, now());
-  log(`scribe final tick: chain ${verdict.ok ? 'valid' : 'INVALID'}`);
-  return { resumed, state };
+  };
+  return { resumed, state, log, run };
 }

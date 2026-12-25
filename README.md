@@ -98,6 +98,7 @@ Use the [repository-owned verification workflow](docs/VERIFICATION.md) to compar
 | Replay at original spacing (6½ hours) | `npm run start -- replay` |
 | Run under the restart supervisor | `npm run unattended` |
 | Check the newest 50 CISA KEV entries against OSV for npm matches | `HZ_MODE=live npm run start -- start` (POSIX shell; [network evidence](docs/evidence/live-mode.txt)) |
+| Run the crew as a [Stepwell](https://github.com/mukul-srv/stepwell) workflow (Node 24; [how](docs/ARCHITECTURE.md#stepwell-optional)) | `HZ_STEPWELL_URL=http://127.0.0.1:7233 HZ_STEPWELL_TOKEN=... npm run start -- replay` |
 | Check the project | `npm run typecheck && npm run lint && npm test` |
 
 <details>

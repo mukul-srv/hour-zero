@@ -32,3 +32,31 @@ jobs:
         run: bash scripts/pull-the-plug.sh
         env:
           HZ_RUNS_DIR: ${{ runner.temp }}/hz-plug
+  stepwell:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HZ_STEPWELL_URL: http://127.0.0.1:7233
+      HZ_STEPWELL_TOKEN: stepwell-dev # the local default of its compose file
+      HZ_RUNS_DIR: ${{ github.workspace }}/../hz-plug
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # The commit that vendor/stepwell-0.0.0.tgz was packed from.
+      - uses: actions/checkout@v4
+        with:
+          repository: mukul-srv/stepwell
+          ref: 1ca51f05e21d6b2bab63542dde10945297b0a2cf
+          path: work/stepwell
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: docker compose -f work/stepwell/compose.yaml --profile server up -d --build --wait
+      - run: npx vitest run test/stepwell.test.ts test/invariants.test.ts
+      - name: Pull the plug on Stepwell (kill -9 and resume, I1 to I5)
+        run: |
+          bash scripts/pull-the-plug.sh
+          ls "$HZ_RUNS_DIR"/*/stepwell.json

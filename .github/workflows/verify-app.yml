@@ -52,12 +52,14 @@ jobs:
       - name: Compare isolated revisions
         working-directory: engine
         run: |
-          set -o pipefail
-          npm run --silent verify-app -- compare ../baseline ../candidate | tee report.json
+          npm run --silent verify-app -- compare ../baseline ../candidate evidence
+      - name: Publish decision summary
+        if: always() && hashFiles('engine/evidence/summary.md') != ''
+        run: cat engine/evidence/summary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Retain verification evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: verification-${{ github.run_id }}-${{ github.run_attempt }}
-          path: engine/report.json
+          path: engine/evidence/
           retention-days: 14

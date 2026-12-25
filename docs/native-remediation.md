@@ -1,5 +1,7 @@
 # Offline native remediation
 
+For `ruby`, `maven` and `dotnet`, see [managed adapters](managed-adapters.md) for supported inputs and offline image requirements.
+
 `npm run verify-app -- remediate ROOT REQUEST.json`
 
 Point `ROOT` at one stable, secret-free project directory. Supply a trusted **operator-authored** JSON request outside the target repository. The image digest pins identity, not trust: never take this value from untrusted project input. Example for pinning an already locked npm package:

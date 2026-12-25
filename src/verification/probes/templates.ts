@@ -7,7 +7,7 @@ export type Proposal = {
   check: Check;
 };
 
-// Only operator-supplied literals enter templates. Neither discovery nor the model supplies code.
+// Accept validated data only. Neither discovery nor the model supplies executable code.
 export function templates(input: string): Proposal[] {
   const invalid = new Error('Invalid HZ_BEHAVIOR_SPEC; see docs/behavior-suggestions.md');
   if (input.length > 4096) throw invalid;

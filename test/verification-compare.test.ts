@@ -3,12 +3,14 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
+import { verifyLedger } from '../src/ledger/verify.js';
+import { saveEvidence } from '../src/verification/evidence.js';
 import { compare, comparisonPlan } from '../src/verification/compare.js';
 
 const roots: string[] = [];
 afterEach(() => { for (const dir of roots.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
-function pair() {
+function pair(dependency?: { path: string; name: string; from: string; to: string }) {
   const root = mkdtempSync(join(tmpdir(), 'hz-verify-'));
   roots.push(root);
   const base = join(root, 'base');
@@ -22,17 +24,18 @@ function pair() {
   }
   git(root, 'init', '-q', base);
   commit(base, '.hourzero.json', JSON.stringify({ version: 1, image: process.env.HZ_TEST_IMAGE ?? 'unused',
-    allowedFiles: ['discount.cjs'], checks: [
+    dependency, allowedFiles: ['discount.cjs', 'go.mod'], checks: [
       { id: 'small', kind: 'behavior', argv: ['node', '-p', "require('./discount.cjs')(1001)"] },
       { id: 'half', kind: 'repair', baselineExit: 10, argv: ['node', '-e',
         "const value = require('./discount.cjs')(1005); process.exit(value === 100 ? 10 : value === 101 ? 0 : 1)"] },
     ] }));
   const implementation = (method: string) => `module.exports = n => Math.${method}(n / 10);\n`;
   commit(base, 'discount.cjs', implementation('floor'));
+  commit(base, 'go.mod', 'module example.org/shop\nrequire example.org/discount v1.0.0\n');
   git(root, 'clone', '-q', base, candidate);
   const change = (method: string) => commit(candidate, 'discount.cjs', implementation(method));
   change('round');
-  return { base, candidate, change, commit };
+  return { base, candidate, change, commit, root };
 }
 
 it('binds evidence to clean revisions and refuses changes outside the reviewed scope', () => {
@@ -46,9 +49,24 @@ it('binds evidence to clean revisions and refuses changes outside the reviewed s
   expect(() => comparisonPlan(base, candidate)).toThrow(/scope/);
 });
 
+it('requires the reviewed dependency transition, not just an allowed filename', () => {
+  const dep = { path: 'go.mod', name: 'example.org/discount', from: 'v1.0.0', to: 'v1.0.1' };
+  const { base, candidate, commit } = pair(dep);
+  expect(() => comparisonPlan(base, candidate)).toThrow(/transition/);
+  commit(candidate, dep.path, `module example.org/shop\nrequire ${dep.name} v1.0.2\n`);
+  expect(() => comparisonPlan(base, candidate)).toThrow(/ambiguous/);
+  commit(candidate, dep.path, `module example.org/shop\nrequire ${dep.name} ${dep.to}\n`);
+  expect(comparisonPlan(base, candidate).evidence.dependency).toEqual(dep);
+});
+
 it.skipIf(!process.env.HZ_TEST_IMAGE)('verifies a repair but blocks a rounding regression in real containers', () => {
-  const { base, candidate, change } = pair();
-  expect(compare(base, candidate).decision).toBe('VERIFIED');
+  const { base, candidate, change, root } = pair();
+  const report = compare(base, candidate);
+  expect(report.decision).toBe('VERIFIED');
+  const out = join(root, 'evidence');
+  saveEvidence(out, report);
+  expect(verifyLedger(join(out, 'verification.jsonl')).ok).toBe(true);
+  expect(() => saveEvidence(out, report)).toThrow(/EEXIST/);
   change('ceil');
   expect(compare(base, candidate).decision).toBe('REGRESSION');
 }, 180_000);

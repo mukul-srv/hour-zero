@@ -49,6 +49,19 @@ it('restricts local review hints to known probes and falls back unchanged', asyn
   expect(await suggest(root, env)).toEqual(fallback);
 });
 
+it('converts a human brief to typed probes, discarding arbitrary model commands', async () => {
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({ response: '{"path":"/items"}' }))
+    .mockResolvedValueOnce(Response.json({ response: '{"path":"/items","argv":["run"]}' }));
+  vi.stubGlobal('fetch', fetch);
+  const env = { HZ_BEHAVIOR_BRIEF: 'GET /items returns a stable list', HZ_LLM_MODEL: 'local' };
+  const draft = await suggest(root, env);
+  expect(draft.proposals[0]?.evidence[0]).toContain('Unconfirmed');
+  expect(fetch.mock.calls[0]![1].body).not.toContain('PRIVATE_SCRIPT');
+  const rejected = await suggest(root, env);
+  expect(rejected.generationWarning).toBeTruthy();
+  expect(rejected.proposals.map(p => p.category)).toEqual(['suite']);
+});
+
 it.each(['{', '{}', '{"path":"//host"}', '{"cli":"../run.js"}', '{"data":".env"}', '{"path":"/","command":"anything"}'])('rejects unsafe spec %s', async input => {
   await expect(suggest(root, { HZ_BEHAVIOR_SPEC: input })).rejects.toThrow('Invalid HZ_BEHAVIOR_SPEC');
 });

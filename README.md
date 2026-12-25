@@ -87,6 +87,10 @@ After setup, run `npm run platform -- pilot` and open the printed dashboard path
 
 This is a post-event extension. The December 23 run above used the original npm crew.
 
+## Verify application behavior
+
+Use the [repository-owned verification workflow](docs/VERIFICATION.md) to compare clean baseline and candidate revisions in offline containers. Review generated probes before adopting them. A passing result covers the approved checks only; the workflow never merges changes.
+
 ## Run modes
 
 | Goal | Command |

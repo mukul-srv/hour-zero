@@ -1,3 +1,4 @@
+import { managedAdapters } from './managed.js';
 import { checkVersion, extra } from './extra.js';
 
 export type Run = (...argv: string[]) => string;
@@ -82,6 +83,7 @@ function go(files: Files, name: string, target: string, run: Run) {
 
 export const adapters = {
   ...extra,
+  ...managedAdapters,
   npm: { paths: ['package.json', 'package-lock.json'], update: npm },
   python: { paths: ['requirements.in', 'requirements.txt'], update: python },
   go: { paths: ['go.mod', 'go.sum'], update: go },

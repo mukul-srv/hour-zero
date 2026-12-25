@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+import * as runner from '../src/verification/runner.js';
 import { verifyLedger } from '../src/ledger/verify.js';
 import { saveEvidence } from '../src/verification/evidence.js';
 import { compare, comparisonPlan } from '../src/verification/compare.js';
@@ -35,7 +36,7 @@ function pair(dependency?: { path: string; name: string; from: string; to: strin
   git(root, 'clone', '-q', base, candidate);
   const change = (method: string) => commit(candidate, 'discount.cjs', implementation(method));
   change('round');
-  return { base, candidate, change, commit, root };
+  return { base, candidate, change, commit, root, git };
 }
 
 it('binds evidence to clean revisions and refuses changes outside the reviewed scope', () => {
@@ -47,6 +48,32 @@ it('binds evidence to clean revisions and refuses changes outside the reviewed s
   rmSync(join(candidate, 'untracked'));
   commit(candidate, '.hourzero.json', '{}');
   expect(() => comparisonPlan(base, candidate)).toThrow(/scope/);
+});
+
+it('uses committed policy, pins and runner inputs despite assume-unchanged edits', () => {
+  const dep = { path: 'go.mod', name: 'example.org/discount', from: 'v1.0.0', to: 'v1.0.1' };
+  const { base, candidate, commit, git } = pair(dep);
+  commit(candidate, dep.path, `module example.org/shop\nrequire ${dep.name} ${dep.to}\n`);
+  for (const dir of [base, candidate]) {
+    for (const file of ['.hourzero.json', dep.path, 'discount.cjs']) {
+      git(dir, 'update-index', '--assume-unchanged', file);
+      writeFileSync(join(dir, file), 'not committed');
+    }
+  }
+  const staged: string[] = [];
+  const spy = vi.spyOn(runner, 'createRunner').mockImplementation((left, right) => {
+    staged.push(left, right);
+    for (const [index, dir] of staged.entries()) {
+      for (const file of ['.hourzero.json', dep.path, 'discount.cjs']) {
+        expect(readFileSync(join(dir, file))).toEqual(git(index ? candidate : base, 'show', `HEAD:${file}`));
+      }
+    }
+    throw new Error('runner reached');
+  });
+  try {
+    expect(() => compare(base, candidate)).toThrow('runner reached');
+    expect(staged.some(dir => existsSync(dir))).toBe(false);
+  } finally { spy.mockRestore(); }
 });
 
 it('requires the reviewed dependency transition, not just an allowed filename', () => {

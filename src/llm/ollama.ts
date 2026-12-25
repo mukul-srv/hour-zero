@@ -1,4 +1,4 @@
-// Optional local model. Used only for the Scribe's summary text; everything else is plain code.
+// Optional local model for summaries and review-only verification suggestions.
 // Set HZ_LLM_MODEL (for example qwen2.5:7b-instruct) to enable. Any failure falls back to the given text.
 
 /** Ollama's base URL. Its own OLLAMA_HOST variable often has no scheme. */

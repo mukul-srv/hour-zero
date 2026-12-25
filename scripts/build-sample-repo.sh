@@ -30,7 +30,7 @@ printf 'node_modules/\n' > .gitignore
 printf 'ignore-scripts=true\n' > .npmrc
 
 for tag in v0.9.0 v1.0.0 v1.1.0; do
-  cp "$ROOT/fixtures/sample-app/$tag/package.json" "$ROOT/fixtures/sample-app/$tag/package-lock.json" "$ROOT/fixtures/sample-app/$tag/test.mjs" .
+  cp "$ROOT/fixtures/sample-app/$tag/"{package.json,package-lock.json,status.mjs,test.mjs} .
   git add -A
   git commit -q -m "Release $tag"
   git tag "$tag"

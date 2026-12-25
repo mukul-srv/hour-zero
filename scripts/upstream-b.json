@@ -1,0 +1,72 @@
+[
+  {
+    "name": "zod",
+    "from": "3.24.2",
+    "to": "4.0.5",
+    "behavior": "m.z.object({ name: m.z.string().trim(), count: m.z.number().int() }).parse({ name: '  apples ', count: 3, other: true })",
+    "repair": "typeof m.z.stringbool === 'function' && m.z.stringbool().parse('yes') === true && m.z.stringbool().parse('off') === false"
+  },
+  {
+    "name": "typescript",
+    "from": "4.8.4",
+    "to": "4.9.5",
+    "behavior": "m.default.transpileModule('const total: number = 2 + 3;', { compilerOptions: { target: m.default.ScriptTarget.ES2020 } }).outputText.trim()",
+    "repair": "m.default.transpileModule('const point = { x: 1 } satisfies { x: number };', { reportDiagnostics: true, compilerOptions: { target: m.default.ScriptTarget.ES2020 } }).diagnostics.length === 0"
+  },
+  {
+    "name": "prettier",
+    "from": "2.8.8",
+    "to": "3.0.3",
+    "behavior": "(await m.default.format('const data={a:1,b:2}', { parser: 'babel' })).trim()",
+    "repair": "(await m.default.format('send(firstArgument, secondArgument)', { parser: 'babel', printWidth: 20 })).includes('secondArgument,')"
+  },
+  {
+    "name": "ajv",
+    "from": "6.12.6",
+    "to": "8.17.1",
+    "behavior": "[1, 2, 2.5, '3'].map(value => new m.default().validate({ type: 'integer', minimum: 2 }, value))",
+    "repair": "new m.default().validate({ type: 'string', nullable: true }, null) === true"
+  },
+  {
+    "name": "minimatch",
+    "from": "3.1.2",
+    "to": "9.0.5",
+    "behavior": "['src/a.js', 'src/lib/b.ts', 'test/a.js'].filter(path => (m.minimatch ?? m.default)(path, 'src/**/*.{js,ts}'))",
+    "repair": "new (m.Minimatch ?? m.default.Minimatch)('file.{js,ts}', { magicalBraces: true }).hasMagic?.() === true"
+  },
+  {
+    "name": "glob",
+    "from": "7.2.3",
+    "to": "10.4.5",
+    "behavior": "['src/file.js', 'src/*.js', 'src/**/test.js'].map(pattern => (m.hasMagic ?? m.default.hasMagic)(pattern))",
+    "repair": "m.escape?.('file*.js') === 'file\\\\*.js'"
+  },
+  {
+    "name": "date-fns",
+    "from": "2.30.0",
+    "to": "4.1.0",
+    "behavior": "m.format(m.addDays(new Date(2024, 1, 28), 1), 'yyyy-MM-dd')",
+    "repair": "m.interval?.(new Date(2024, 1, 28), new Date(2024, 1, 29)).end.getDate() === 29"
+  },
+  {
+    "name": "rxjs",
+    "from": "6.6.7",
+    "to": "7.8.1",
+    "behavior": "await (m.of ?? m.default.of)('first', 'last').toPromise()",
+    "repair": "typeof (m.firstValueFrom ?? m.default?.firstValueFrom) === 'function' && (await (m.firstValueFrom ?? m.default.firstValueFrom)((m.of ?? m.default.of)('first', 'last'))) === 'first'"
+  },
+  {
+    "name": "eslint",
+    "from": "7.32.0",
+    "to": "8.57.1",
+    "behavior": "new m.default.Linter().verify('var n = 1', { rules: { semi: 'error' } }).map(issue => issue.ruleId)",
+    "repair": "new m.default.Linter().verify('class Counter { count = 0; }', { parserOptions: { ecmaVersion: 2022 } }).length === 0"
+  },
+  {
+    "name": "webpack",
+    "from": "4.47.0",
+    "to": "5.94.0",
+    "behavior": "new m.default.DefinePlugin({ PRODUCTION: 'true' }).definitions",
+    "repair": "typeof m.default.sources?.RawSource === 'function' && new m.default.sources.RawSource('hello').size() === 5"
+  }
+]

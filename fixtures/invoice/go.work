@@ -1,0 +1,9 @@
+go 1.20
+
+use .
+
+replace (
+	example.org/discount v1.0.0 => ./original
+	example.org/discount v1.0.1 => ./fixed
+	example.org/discount v1.0.2 => ./regression
+)

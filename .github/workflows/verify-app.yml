@@ -1,0 +1,65 @@
+name: Verify application behavior
+on:
+  workflow_call:
+    inputs:
+      candidate:
+        required: true
+        type: string
+      engine:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Require trusted default branch and immutable revisions
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          CANDIDATE: ${{ inputs.candidate }}
+          ENGINE: ${{ inputs.engine }}
+        run: |
+          [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" ]]
+          [[ "$CANDIDATE" =~ ^[0-9a-f]{40}$ && "$ENGINE" =~ ^[0-9a-f]{40}$ ]]
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: mukul-srv/hour-zero
+          ref: ${{ inputs.engine }}
+          path: engine
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+        working-directory: engine
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ inputs.candidate }}
+          path: candidate
+          persist-credentials: false
+      - name: Prepare approved offline runtime
+        run: |
+          image=$(jq -er .image baseline/.hourzero.json)
+          [[ "$image" =~ ^[a-z0-9][a-z0-9./:_-]*@sha256:[a-f0-9]{64}$ ]]
+          docker pull "$image"
+      - name: Compare isolated revisions
+        working-directory: engine
+        run: |
+          npm run --silent verify-app -- compare ../baseline ../candidate evidence
+      - name: Publish decision summary
+        if: always() && hashFiles('engine/evidence/summary.md') != ''
+        run: cat engine/evidence/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verification-${{ github.run_id }}-${{ github.run_attempt }}
+          path: engine/evidence/
+          retention-days: 14

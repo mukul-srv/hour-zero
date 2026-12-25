@@ -14,6 +14,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "start": "tsx src/index.ts",
+    "verify-app": "tsx src/verification/cli.ts",
     "platform": "tsx src/platform/cli.ts",
     "backport": "tsx src/platform/backport.ts",
     "unattended": "node --env-file-if-exists=.env --import tsx src/unattended.ts"

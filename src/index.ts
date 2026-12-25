@@ -55,7 +55,11 @@ async function main(): Promise<number> {
       const stepDelay = flags['step-delay-ms'] ?? process.env['HZ_STEP_DELAY_MS'];
       // Read-only commands don't need the Omega runtime.
       const { runCrew } = await import('./crew/orchestrator.js');
-      const result = await runCrew({ runDir, runId, config, seed, ...(stepDelay === undefined ? {} : { stepDelayMs: Number(stepDelay) }), log: (m) => console.log(m) });
+      const options = { runDir, runId, config, seed, ...(stepDelay === undefined ? {} : { stepDelayMs: Number(stepDelay) }), log: (m: string) => console.log(m) };
+      const stepwell = process.env['HZ_STEPWELL_URL'];
+      const result = stepwell
+        ? await (await import('./crew/stepwell.js')).runOnStepwell(options, { url: stepwell, token: process.env['HZ_STEPWELL_TOKEN'] })
+        : await runCrew(options);
       console.log(`${result.resumed ? 'resumed' : 'finished'} run ${runId}: ${runDir}`);
       return verifyLedger(join(runDir, 'ledger.jsonl')).ok ? 0 : 1;
     }

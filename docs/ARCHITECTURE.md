@@ -18,6 +18,18 @@ Watcher -> Archaeologist -> Fixer -> Verifier -> Scribe
 
 Ledger lines are fsynced. `state.json` (T0, delivered items, alias index) is replaced atomically. On restart `openRun` cuts a torn last line, appends one `resume` entry and keeps T0, so awareness timestamps never move. Steps already in the ledger are skipped.
 
+### Stepwell (optional)
+
+With `HZ_STEPWELL_URL` (and `HZ_STEPWELL_TOKEN`), `src/crew/stepwell.ts` runs the same crew loop as a workflow of a [Stepwell](https://github.com/mukul-srv/stepwell) server: every stage, wait and report is a recorded step. Restart with the same run ID, as without it; the run continues once the lease of the killed process has expired (30 s). The ledger stays the record of the run, so the run directory is still needed.
+
+- Merge: before a repeat, a check reads the ledger and then the PR. A merged PR is recorded as `already-merged`; if GitHub does not answer, the step waits and tries again instead of merging.
+- Fix: safe to repeat, the branch name is the key and an open PR on it is reused.
+- Gate and ledger writes: safe to repeat, the ledger has one entry per step key.
+
+The effects run in worker threads (`src/crew/effects.ts`), so a long test run does not stop the heartbeats. The Omega agents comment after the feed instead of beside it. Do not switch the mode in the middle of a run.
+
+The SDK is not on npm: `vendor/stepwell-0.0.0.tgz` is `npm pack` of `sdk-ts` at commit `1ca51f05e21d6b2bab63542dde10945297b0a2cf`, the commit CI builds the server from. It needs Node 24 and is loaded only in this mode.
+
 ## Omega
 
 - `src/crew/omega-workflow.ts`: exposure as a checkpointed workflow. `src/crew/schedule.ts`: heartbeat and Scribe ticks.

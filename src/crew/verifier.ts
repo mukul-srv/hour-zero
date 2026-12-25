@@ -64,6 +64,15 @@ export interface MergeOutcome {
   detail?: string;
 }
 
+/** Whether an earlier attempt merged the PR. Throws when GitHub does not say: nobody may merge again on a guess. */
+export function isMerged(gate: GateResult, opts: { env?: NodeJS.ProcessEnv; cwd?: string } = {}): boolean {
+  const env = opts.env ?? process.env;
+  if (env['HZ_PUBLISH'] !== '1' || !/^https:\/\//.test(gate.prRef)) return false;
+  const state = cmd('gh', ['pr', 'view', gate.prRef, '--json', 'state', '--jq', '.state'], opts.cwd ?? env['HZ_SAMPLE_DIR'], 60_000, env);
+  if (!state.ok) throw new Error(`cannot look up ${gate.prRef}: ${state.stderr.slice(-500)}`);
+  return state.stdout === 'MERGED';
+}
+
 /**
  * Performs the merge decided by verifyFix. Idempotent: an already merged PR is a success.
  * GitHub merges need HZ_PUBLISH=1; otherwise the decision is recorded and a human merges.

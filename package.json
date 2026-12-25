@@ -22,7 +22,8 @@
   "dependencies": {
     "@future-agi/omega-core": "^1.9.0",
     "@future-agi/omega-memory": "^1.9.0",
-    "@future-agi/omega-sdk": "^1.9.0"
+    "@future-agi/omega-sdk": "^1.9.0",
+    "stepwell": "file:vendor/stepwell-0.0.0.tgz"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

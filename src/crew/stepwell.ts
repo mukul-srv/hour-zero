@@ -45,6 +45,7 @@ export async function runOnStepwell(opts: CrewOptions, server: { url: string; to
           }),
         }),
       sleep: (ms) => c.sleep(ms),
+      now: () => c.now(),
       effects: inThreads(() => signal),
     });
   });

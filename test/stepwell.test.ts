@@ -4,10 +4,12 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ROOT } from '../src/config.js';
+import { loadConfig, ROOT } from '../src/config.js';
 import type { LedgerEntry } from '../src/contracts/types.js';
 import { verifyLedger } from '../src/ledger/verify.js';
+import { loadSeed } from '../src/seed.js';
 import { git } from '../src/sample/git.js';
 import { buildSampleRepo, tmp } from './helpers.js';
 
@@ -99,5 +101,59 @@ describe.skipIf(!process.env['HZ_STEPWELL_URL'] || process.platform === 'win32')
     const steps = entries.flatMap((e) => e.payload['step'] ?? []);
     expect(new Set(steps).size).toBe(steps.length);
     expect(entries.filter((e) => e.payload['how'] === 'already-merged')).toHaveLength(hang === 'merge' ? 1 : 0);
+  }, 240_000);
+});
+
+/** A run with its input prepared: one simulated minute lasts a second, and items are due at the given minutes. */
+function prepare(minutes: number[]): { runDir: string; start: (node?: string[], main?: string[]) => ChildProcess; exit: (p: ChildProcess) => Promise<unknown>; entries: () => LedgerEntry[] } {
+  const runs = tmp();
+  const runDir = join(runs, 'wait');
+  mkdirSync(runDir);
+  const seed = loadSeed();
+  seed.items = minutes.map((replayOffsetMin, i) => ({ ...seed.items[i]!, replayOffsetMin }));
+  writeFileSync(join(runDir, 'stepwell.json'), JSON.stringify({ config: { ...loadConfig(), replaySpeedup: 60, heartbeatMinutes: 1 }, seed }));
+  const env = { ...process.env, HZ_SAMPLE_DIR: buildSampleRepo(), HZ_WORK_DIR: join(tmp(), 'work') };
+  return {
+    runDir,
+    start: (node = [], main = ['src/index.ts', 'replay', '--runs-dir', runs, '--run-id', 'wait']) => spawn(process.execPath, [...node, '--import', 'tsx', ...main], { cwd: ROOT, env, stdio: ['ignore', 'ignore', 'inherit'] }),
+    exit: (p) => new Promise((r) => p.once('exit', r)),
+    entries: () => readFileSync(join(runDir, 'ledger.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as LedgerEntry),
+  };
+}
+
+describe.skipIf(!process.env['HZ_STEPWELL_URL'])('Stepwell: restart', () => {
+  it.each(['the default clock', 'a clock of the caller'])('continues a run that was killed in the middle of a real wait, with %s', async (clock) => {
+    const { runDir, start: spawnCrew, exit, entries } = prepare([0, 20, 70]);
+    // The SDK records `new Date()` in a workflow by itself, but not a clock that was passed in.
+    const script = join(tmp(), 'crew.mjs');
+    writeFileSync(script, `
+      import { runOnStepwell } from ${JSON.stringify(pathToFileURL(join(ROOT, 'src/crew/stepwell.ts')).href)};
+      const now = () => new Date(performance.timeOrigin + Number(process.hrtime.bigint() - began) / 1e6 + offset);
+      const began = process.hrtime.bigint(), offset = performance.now();
+      await runOnStepwell({ runDir: ${JSON.stringify(runDir)}, runId: 'wait', now }, { url: process.env.HZ_STEPWELL_URL, token: process.env.HZ_STEPWELL_TOKEN });`);
+    const start = (): ChildProcess => (clock === 'the default clock' ? spawnCrew() : spawnCrew([], [script]));
+    const first = start();
+    const exited = exit(first);
+    const deadline = Date.now() + 60_000;
+    const log = join(runDir, 'steps.log');
+    try {
+      while (!existsSync(log) || readFileSync(log, 'utf8').split('watcher heartbeat').length < 4) {
+        if (first.exitCode !== null || Date.now() > deadline) throw new Error('the crew never waited');
+        await new Promise((r) => setTimeout(r, 25));
+      }
+    } finally {
+      first.kill('SIGKILL');
+      await exited;
+    }
+    expect(await exit(start())).toBe(0);
+
+    expect(verifyLedger(join(runDir, 'ledger.jsonl')).ok).toBe(true);
+    const all = entries();
+    const steps = all.flatMap((e) => e.payload['step'] ?? []);
+    expect(new Set(steps).size).toBe(steps.length);
+    expect(all.filter((e) => e.type === 'awareness')).toHaveLength(3);
+    const resumed = all.findIndex((e) => e.type === 'resume');
+    expect(all.slice(0, resumed).some((e) => e.type === 'heartbeat')).toBe(true);
+    expect(all.slice(resumed).some((e) => e.type === 'heartbeat')).toBe(true); // it waited for real again
   }, 240_000);
 });

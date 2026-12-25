@@ -40,6 +40,8 @@ export interface Engine {
    */
   step<T>(name: string, run: () => Promise<T> | T, check?: () => Promise<T | undefined>): Promise<T>;
   sleep(ms: number): Promise<void>;
+  /** The recorded time. Only for code between steps: how often the crew waits depends on it. */
+  now(): Date;
   effects: Effects;
 }
 
@@ -148,6 +150,7 @@ export function openCrew(opts: CrewOptions): Crew {
   const run = async (engine?: Engine): Promise<void> => {
     const step: Engine['step'] = engine?.step ?? (async (_name, body) => body());
     const wait = engine?.sleep ?? sleep;
+    const clock = engine?.now ?? now;
     const effects = engine?.effects ?? direct;
 
     /** Returns the canonical id it worked on; null for a duplicate delivery. */
@@ -203,8 +206,8 @@ export function openCrew(opts: CrewOptions): Crew {
     // An engine replays the whole feed and skips what it has recorded.
     for (const item of pendingItems(seed.items, engine === undefined ? state.delivered : [])) {
       const due = t0 + dueOffsetMs(item, config.replaySpeedup);
-      while (now().getTime() < due) {
-        await wait(Math.max(1, Math.min(due - now().getTime(), heartbeatMs)));
+      while (clock().getTime() < due) {
+        await wait(Math.max(1, Math.min(due - clock().getTime(), heartbeatMs)));
         await step(`tick:${item.feedItemId}`, async () => {
           const dueNow = await dueTasks(queueFile, schedules, now().toISOString());
           if (dueNow.includes('heartbeat') && now().getTime() < due) {

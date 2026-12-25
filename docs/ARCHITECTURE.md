@@ -22,7 +22,7 @@ Ledger lines are fsynced. `state.json` (T0, delivered items, alias index) is rep
 
 With `HZ_STEPWELL_URL` (and `HZ_STEPWELL_TOKEN`), `src/crew/stepwell.ts` runs the same crew loop as a workflow of a [Stepwell](https://github.com/mukul-srv/stepwell) server: every stage, wait and report is a recorded step. Restart with the same run ID, as without it; the run continues once the lease of the killed process has expired (30 s). The ledger stays the record of the run, so the run directory is still needed.
 
-The time between steps is read from the recorded clock of the run, so a restart repeats the same waits.
+A step that fails 20 times ends the run and the process, and so does a run that Stepwell gives up on or blocks. A restart with the same run ID retries that run: finished steps are kept and the failed step gets 20 new attempts. A run that was cancelled on the server stays cancelled. The time between steps is read from the recorded clock of the run, so a restart repeats the same waits.
 
 - Merge: before a repeat, a check reads the ledger and then the PR. A merged PR is recorded as `already-merged`; if GitHub does not answer, the step waits and tries again instead of merging.
 - Fix: safe to repeat, the branch name is the key and an open PR on it is reused.

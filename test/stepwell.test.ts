@@ -1,6 +1,6 @@
 // Needs a Stepwell server: HZ_STEPWELL_URL and HZ_STEPWELL_TOKEN.
 import { spawn, type ChildProcess } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
@@ -155,5 +155,17 @@ describe.skipIf(!process.env['HZ_STEPWELL_URL'])('Stepwell: restart', () => {
     const resumed = all.findIndex((e) => e.type === 'resume');
     expect(all.slice(0, resumed).some((e) => e.type === 'heartbeat')).toBe(true);
     expect(all.slice(resumed).some((e) => e.type === 'heartbeat')).toBe(true); // it waited for real again
+  }, 240_000);
+
+  it('resumes a run that used up its retries, once the cause is gone', async () => {
+    const { runDir, start, exit, entries } = prepare([0]);
+    const broken = join(runDir, 'workflow-checkpoint.json');
+    writeFileSync(broken, '{');
+    // Without the random part of the retry delays, all 20 attempts take seconds.
+    expect(await exit(start(['--import', 'data:text/javascript,Math.random=()=>0']))).toBe(1);
+    rmSync(broken);
+    expect(await exit(start())).toBe(0);
+    expect(verifyLedger(join(runDir, 'ledger.jsonl')).ok).toBe(true);
+    expect(entries().filter((e) => e.type === 'awareness')).toHaveLength(1);
   }, 240_000);
 });

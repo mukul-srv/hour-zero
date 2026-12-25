@@ -51,6 +51,8 @@ export async function runOnStepwell(opts: CrewOptions, server: { url: string; to
   });
   const run = await client.start(WORKFLOW, input, { queue: id, idempotencyKey: id });
   crew.log(`stepwell run ${run.id} ${run.status}`);
+  // The key also finds a run that has given up. A restart continues it at the step that failed, as without Stepwell.
+  if (run.status === 'dead' || run.status === 'blocked') await client.do('POST', `/v1/runs/${run.id}/retry`, {});
   const stop = new AbortController();
   const working = worker.run(stop.signal);
   try {

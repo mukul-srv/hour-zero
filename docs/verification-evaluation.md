@@ -1,4 +1,14 @@
-# Offline CLI verification benchmark
+# Verification evaluation
+
+## Published changes from 20 independent repositories
+
+`node scripts/evaluate-upstream.mjs` compares actual npm releases from the 20 projects in `scripts/upstream-a.json` and `scripts/upstream-b.json`. Supply package names to run a subset. Use the cached Node image below. Only the disposable acquisition containers use network access. npm lifecycle scripts are disabled; the host never extracts the packages. Each pair runs in fresh offline containers. The script validates package identity, release and upstream repository metadata and rejects duplicate upstreams. Direct versions are exact; transitive versions can drift.
+
+Each case checks one preserved operation and one newly supported behavior twice on each release. Examples include TypeScript accepting `satisfies`, Zod parsing boolean strings, and RxJS returning the first emitted value. These are feature transitions, not security fixes. The first run took 255 seconds: 19 verified and one inconclusive. `camelcase` 4.1.0 exited 1 instead of reproducing the expected missing behavior (10). The engine blocked it. A separate 5.3.1 → 7.0.1 run with the same probe verified in 6 seconds. The checked-in case uses that later baseline.
+
+This measures behavior on published artifacts, not source builds, independent audits of package provenance, or the ability to infer correct tests. The harness uses the runner and decision engine, not a GitHub dispatch. The controlled negative cases below test false approvals separately.
+
+## Offline CLI verification benchmark
 
 Run `node scripts/evaluate-verification.mjs` from the repository root with Node 22.18+ (tested on 24.22.3), host `tar`, Docker Linux containers and both exact images already cached:
 

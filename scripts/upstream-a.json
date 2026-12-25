@@ -29,7 +29,7 @@
   },
   {
     "name": "camelcase",
-    "from": "4.1.0",
+    "from": "5.3.1",
     "to": "7.0.1",
     "behavior": "m.default('order-item count')",
     "repair": "m.default('parse-URL', { preserveConsecutiveUppercase: true }) === 'parseURL'"

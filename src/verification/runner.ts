@@ -7,6 +7,10 @@ import { isAbsolute, join, parse, resolve } from 'node:path';
 type Side = 'baseline' | 'candidate';
 type Check = { id: string; argv: string[]; cwd?: string; timeoutMs?: number };
 type Result = { exit: number | null; stdout: string; error?: string };
+const windows = process.platform === 'win32';
+const tarBin = windows ? 'C:/Windows/System32/tar.exe' : '/usr/bin/tar';
+const dockerBin = windows ? 'C:/Program Files/Docker/Docker/resources/bin/docker.exe'
+  : process.platform === 'darwin' ? '/Applications/Docker.app/Contents/Resources/bin/docker' : '/usr/bin/docker';
 const maxArchive = 128 * 1024 * 1024;
 const excluded = /^(?:\.git|\.hg|\.svn|node_modules|\.env(?:\..*)?|\.npmrc|\.netrc|\.pypirc|\.ssh|\.aws|\.docker|\.kube|credentials(?:\.json)?|id_(?:rsa|ed25519)|.*\.(?:pem|key|p12|pfx))$/i;
 
@@ -32,7 +36,7 @@ function archive(root: string): Buffer {
   }
   try {
     copy(resolve(root), stage);
-    const packed = spawnSync('tar', ['-cf', '-', '-C', stage, '.'], {
+    const packed = spawnSync(tarBin, ['-cf', '-', '-C', stage, '.'], {
       timeout: 30_000, maxBuffer: maxArchive, killSignal: 'SIGKILL',
     });
     if (packed.error || packed.status !== 0) throw new Error('Snapshot archive failed');
@@ -43,7 +47,7 @@ function archive(root: string): Buffer {
 }
 
 function docker(args: string[], timeout = 30_000, input?: Buffer): Result {
-  const result = spawnSync('docker', args, {
+  const result = spawnSync(dockerBin, args, {
     timeout, input, maxBuffer: 1024 * 1024, killSignal: 'SIGKILL',
   });
   if (result.error || result.status === null) {

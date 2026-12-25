@@ -8,7 +8,7 @@ import { createRunner } from './runner.js';
 export function remediate(root: string, request: unknown) {
   if (!request || typeof request !== 'object' || Array.isArray(request)) throw new Error('Invalid request');
   const { ecosystem, dependency, target, image } = request as Record<string, unknown>;
-  if (Object.keys(request).sort().join(',') !== 'dependency,ecosystem,image,target' ||
+  if (Object.keys(request).length !== 4 || !['dependency', 'ecosystem', 'image', 'target'].every(key => Object.hasOwn(request, key)) ||
       typeof ecosystem !== 'string' || !Object.hasOwn(adapters, ecosystem) ||
       typeof dependency !== 'string' || dependency.length > 255 || typeof image !== 'string' ||
       typeof target !== 'string' || target.length > 64 ||

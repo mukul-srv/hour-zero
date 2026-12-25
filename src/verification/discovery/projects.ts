@@ -50,7 +50,7 @@ export function describeProject(cwd: string, files: Set<string>, read: (cwd: str
     if (files.has('pyproject.toml')) buildCommands.push(['python', '-m', 'build']);
   }
   for (const [pattern, manager, test, build] of conventions) {
-    const matches = [...files].filter(name => pattern.test(name)).sort();
+    const matches = [...files].filter(name => pattern.test(name)).sort((a, b) => a.localeCompare(b, 'en'));
     if (!matches.length) continue;
     manifests.push(...matches);
     managers.add(manager);

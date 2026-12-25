@@ -10,14 +10,16 @@ const image = `trusted@sha256:${'a'.repeat(64)}`;
 const check = { id: 'test', argv: ['echo', '$(touch /tmp/pwn); foo'], cwd: 'src' };
 let root: string;
 let snapshots: string[][];
-const commands = () => spawn.mock.calls.filter(([bin]) => bin === 'docker').map(([, args]) => args as string[]);
+const commands = () => spawn.mock.calls.filter(([bin]) => /\/docker(?:\.exe)?$/.test(bin)).map(([, args]) => args as string[]);
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'runner-test-'));
   snapshots = [];
   spawn.mockReset().mockImplementation((bin, args) => {
-    if (bin === 'tar') snapshots.push(readdirSync(args[3]));
-    return { status: 0, stdout: Buffer.from(bin === 'tar' ? 'archive' : 'ok') };
+    expect(bin).toMatch(/^(?:C:)?\//);
+    const tar = /\/tar(?:\.exe)?$/.test(bin);
+    if (tar) snapshots.push(readdirSync(args[3]));
+    return { status: 0, stdout: Buffer.from(tar ? 'archive' : 'ok') };
   });
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));

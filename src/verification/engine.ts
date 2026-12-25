@@ -28,7 +28,7 @@ function valid(check: Check): boolean {
     Array.isArray(argv) && [...argv].every(arg => typeof arg === 'string' && !arg.includes('\0')) &&
     !!argv[0]?.trim() &&
     (!('cwd' in check) || (typeof cwd === 'string' && !!cwd.trim() &&
-      !/^[\\/]|[:\0]/.test(cwd) && !cwd.split(/[\\/]/).includes('..'))) &&
+      !/^[\\/]/.test(cwd) && !/[:\0]/.test(cwd) && !cwd.split(/[\\/]/).includes('..'))) &&
     (!('timeoutMs' in check) || (typeof timeoutMs === 'number' && Number.isInteger(timeoutMs) &&
       timeoutMs > 0 && timeoutMs <= 2_147_483_647)) &&
     (!('expectedStdout' in check) || typeof expectedStdout === 'string') &&

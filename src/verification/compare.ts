@@ -7,11 +7,12 @@ import { inventory, isManifest } from '../platform/inventory.js';
 import { verify, type Check } from './engine.js';
 import { createRunner } from './runner.js';
 
+const gitBin = process.platform === 'win32' ? 'C:/Program Files/Git/cmd/git.exe' : '/usr/bin/git';
 const gitFlags = ['--no-replace-objects', '--no-optional-locks'];
 const unsafePart = /^(?:\.git|\.hg|\.svn|git~1|(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\..*)?)$|[. ]$/i;
 
 function snapshot(cwd: string, root: string) {
-  const git = (...args: string[]) => execFileSync('git', [...gitFlags, ...args], {
+  const git = (...args: string[]) => execFileSync(gitBin, [...gitFlags, ...args], {
     cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: 30_000,
   });
   if (git('rev-parse', '--show-prefix').trim() || git('status', '--porcelain', '--untracked-files=all', '--ignored')) {
@@ -29,7 +30,7 @@ function snapshot(cwd: string, root: string) {
   }
   mkdirSync(root);
   const ids = Array.from(files.values(), metadata => metadata.slice(12));
-  const batch = execFileSync('git', [...gitFlags, 'cat-file', '--batch'], {
+  const batch = execFileSync(gitBin, [...gitFlags, 'cat-file', '--batch'], {
     cwd, input: ids.map(id => `${id}\n`).join(''), maxBuffer: 128 * 1024 * 1024, timeout: 30_000, killSignal: 'SIGKILL',
   });
   let offset = 0;

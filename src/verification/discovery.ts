@@ -62,7 +62,8 @@ export function discover(root: string) {
   const packageManagers = new Set<string>();
   const suggestedChecks = [];
   const inherited = new Map<string, string>();
-  for (const cwd of [...directories.keys()].sort()) {
+  const alphabetical = (a: string, b: string) => a.localeCompare(b, 'en');
+  for (const cwd of [...directories.keys()].sort(alphabetical)) {
     const parent = cwd.includes('/') ? cwd.slice(0, cwd.lastIndexOf('/')) : '.';
     const project = describeProject(cwd, directories.get(cwd)!, manifest, inherited.get(parent));
     if (project.nodeManager) inherited.set(cwd, project.nodeManager);
@@ -75,8 +76,8 @@ export function discover(root: string) {
   }
   return {
     reviewRequired: true, truncated, monorepo: projects.filter(p => p.manifests.some(name => !name.endsWith('.sh'))).length > 1 || projects.some(p => p.workspace),
-    languages: [...languages].sort(), packageManagers: [...packageManagers].sort(), projects,
-    services: services.sort(), contracts: contracts.sort(), tests: tests.sort(), suggestedChecks,
+    languages: [...languages].sort(alphabetical), packageManagers: [...packageManagers].sort(alphabetical), projects,
+    services: services.sort(alphabetical), contracts: contracts.sort(alphabetical), tests: tests.sort(alphabetical), suggestedChecks,
   };
 }
 

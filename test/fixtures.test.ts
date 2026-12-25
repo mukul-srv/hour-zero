@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { buildSampleRepo, tmp } from './helpers.js';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ROOT } from '../src/config.js';
@@ -20,6 +22,20 @@ describe('sample app fixtures', () => {
       }
     });
   }
+
+  it('tests service status on each tag and rejects broken outage handling with unchanged pins', () => {
+    const cwd = join(tmp(), 'clone');
+    execFileSync('git', ['clone', '-q', buildSampleRepo(), cwd]);
+    for (const tag of Object.keys(seed.releases)) {
+      execFileSync('git', ['checkout', '-q', tag], { cwd });
+      execFileSync(process.execPath, ['test.mjs'], { cwd });
+    }
+    const file = join(cwd, 'status.mjs');
+    writeFileSync(file, readFileSync(file, 'utf8').replace("return 'outage'", "return 'operational'"));
+    const result = spawnSync(process.execPath, ['test.mjs'], { cwd, encoding: 'utf8' });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('outage takes priority');
+  });
 
   it('v0.9.0 keeps the compromised pin as a static fixture', () => {
     const lock = read('v0.9.0', 'package-lock.json') as { packages: Record<string, { version: string }> };

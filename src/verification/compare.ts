@@ -1,13 +1,17 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { inventory, isManifest } from '../platform/inventory.js';
 import { verify, type Check } from './engine.js';
 import { createRunner } from './runner.js';
 
-function snapshot(cwd: string) {
-  const git = (...args: string[]) => execFileSync('git', ['--no-optional-locks', ...args], {
+const gitFlags = ['--no-replace-objects', '--no-optional-locks'];
+const unsafePart = /^(?:\.git|\.hg|\.svn|git~1|(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\..*)?)$|[. ]$/i;
+
+function snapshot(cwd: string, root: string) {
+  const git = (...args: string[]) => execFileSync('git', [...gitFlags, ...args], {
     cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: 30_000,
   });
   if (git('rev-parse', '--show-prefix').trim() || git('status', '--porcelain', '--untracked-files=all', '--ignored')) {
@@ -17,12 +21,33 @@ function snapshot(cwd: string) {
   const files = new Map<string, string>();
   for (const entry of git('ls-tree', '-rz', revision).split('\0').filter(Boolean)) {
     const [metadata, path, ...extra] = entry.split('\t');
-    if (!metadata || !path || extra.length || !/^100(644|755) blob [a-f0-9]+$/.test(metadata) || /[\p{Cc}\ufffd]/u.test(path)) {
+    if (!metadata || !path || extra.length || !/^100(644|755) blob (?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(metadata) ||
+        /[\\:\p{Cc}\ufffd]/u.test(path) || path.split('/').some(part => !part || unsafePart.test(part)) || files.has(path)) {
       throw new Error('Unsupported checkout entry (links and submodules are not allowed)');
     }
     files.set(path, metadata);
   }
-  return { revision, files };
+  mkdirSync(root);
+  const ids = Array.from(files.values(), metadata => metadata.slice(12));
+  const batch = execFileSync('git', [...gitFlags, 'cat-file', '--batch'], {
+    cwd, input: ids.map(id => `${id}\n`).join(''), maxBuffer: 128 * 1024 * 1024, timeout: 30_000, killSignal: 'SIGKILL',
+  });
+  let offset = 0;
+  for (const [path, metadata] of files) {
+    const newline = batch.indexOf(10, offset);
+    const header = batch.toString('utf8', offset, newline);
+    const size = Number(header.split(' ')[2]);
+    const end = newline + 1 + size;
+    if (newline < 0 || !Number.isSafeInteger(size) || size < 0 || header !== `${metadata.slice(12)} blob ${size}` || batch[end] !== 10) {
+      throw new Error('Invalid Git blob response');
+    }
+    const dest = join(root, path);
+    mkdirSync(dirname(dest), { recursive: true });
+    writeFileSync(dest, batch.subarray(newline + 1, end), { flag: 'wx', mode: metadata.startsWith('100755') ? 0o755 : 0o644 });
+    offset = end + 1;
+  }
+  if (offset !== batch.length) throw new Error('Unexpected Git blob data');
+  return { revision, files, root };
 }
 
 type Dependency = { path: string; name: string; from: string; to: string };
@@ -37,9 +62,9 @@ function confirmPin(root: string, dependency: Dependency, expected: string) {
 }
 
 // Only the trusted base chooses commands, image and the exact files a candidate may change.
-export function comparisonPlan(base: string, candidate: string) {
-  const before = snapshot(base);
-  const after = snapshot(candidate);
+function plan(before: ReturnType<typeof snapshot>, after: ReturnType<typeof snapshot>) {
+  const base = before.root;
+  const candidate = after.root;
   const policy = '.hourzero.json';
   if (!before.files.has(policy)) throw new Error('Missing reviewed .hourzero.json on baseline');
   const raw = readFileSync(join(base, policy));
@@ -72,10 +97,24 @@ export function comparisonPlan(base: string, candidate: string) {
   return { evidence, checks: config.checks };
 }
 
-export function compare(base: string, candidate: string) {
-  const { evidence, checks } = comparisonPlan(base, candidate);
-  const run = createRunner(base, candidate, evidence.image);
+function withSnapshots<T>(base: string, candidate: string, use: (review: ReturnType<typeof plan>, left: string, right: string) => T) {
+  const stage = mkdtempSync(join(tmpdir(), 'hz-compare-'));
   try {
-    return { ...evidence, ...verify(checks, run) };
-  } finally { run.close(); }
+    const before = snapshot(base, join(stage, 'baseline'));
+    const after = snapshot(candidate, join(stage, 'candidate'));
+    return use(plan(before, after), before.root, after.root);
+  } finally { rmSync(stage, { recursive: true, force: true }); }
+}
+
+export function comparisonPlan(base: string, candidate: string) {
+  return withSnapshots(base, candidate, review => review);
+}
+
+export function compare(base: string, candidate: string) {
+  return withSnapshots(base, candidate, ({ evidence, checks }, left, right) => {
+    const run = createRunner(left, right, evidence.image);
+    try {
+      return { ...evidence, ...verify(checks, run) };
+    } finally { run.close(); }
+  });
 }

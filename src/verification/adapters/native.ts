@@ -1,3 +1,5 @@
+import { checkVersion, extra } from './extra.js';
+
 export type Run = (...argv: string[]) => string;
 export type Files = Record<string, string>;
 
@@ -16,6 +18,8 @@ function npm(files: Files, name: string, target: string, run: Run) {
   requireTarget(typeof old === 'string' && /^[~^]?\d+\.\d+\.\d+$/.test(old) && old !== target);
   const lock = JSON.parse(files['package-lock.json']!);
   requireTarget([2, 3].includes(lock.lockfileVersion) && lock.packages?.['']?.[group]?.[name] === old);
+  checkVersion(old.replace(/^[~^]/, ''), target, true);
+  checkVersion(lock.packages[`node_modules/${name}`]?.version, target, true);
   // Pass the key as data: npm pkg set interprets dots as property separators.
   run('node', '-e', `const fs=require('node:fs'), p=require('./package.json');
     p[process.argv[1]][process.argv[2]]=process.argv[3];
@@ -43,6 +47,7 @@ function python(files: Files, name: string, target: string, run: Run) {
   }
   const old = pin(files['requirements.in']!);
   requireTarget(pin(files['requirements.txt']!).split('==')[1] === old.split('==')[1] && !old.endsWith(`==${target}`));
+  checkVersion(old.split('==')[1]!, target);
   run('python', '-I', '-c', `import pathlib,sys
 p=pathlib.Path('requirements.in')
 lines=p.read_bytes().splitlines(True)
@@ -63,7 +68,7 @@ function go(files: Files, name: string, target: string, run: Run) {
     requireTarget(!mod.Replace?.length && !mod.Exclude?.length && matches?.length === 1 && !matches[0].Indirect);
     return matches[0].Version;
   }
-  requireTarget(version() !== target);
+  checkVersion(version(), target);
   cmd('edit', `-require=${name}@${target}`);
   const result = JSON.parse(cmd('download', '-json', `${name}@${target}`));
   requireTarget(result.Path === name && result.Version === target && !result.Error && version() === target);
@@ -76,6 +81,7 @@ function go(files: Files, name: string, target: string, run: Run) {
 }
 
 export const adapters = {
+  ...extra,
   npm: { paths: ['package.json', 'package-lock.json'], update: npm },
   python: { paths: ['requirements.in', 'requirements.txt'], update: python },
   go: { paths: ['go.mod', 'go.sum'], update: go },

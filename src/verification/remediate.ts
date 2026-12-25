@@ -9,12 +9,12 @@ export function remediate(root: string, request: unknown) {
   if (!request || typeof request !== 'object' || Array.isArray(request)) throw new Error('Invalid request');
   const { ecosystem, dependency, target, image } = request as Record<string, unknown>;
   if (Object.keys(request).sort().join(',') !== 'dependency,ecosystem,image,target' ||
-      (ecosystem !== 'npm' && ecosystem !== 'python' && ecosystem !== 'go') ||
+      typeof ecosystem !== 'string' || !Object.hasOwn(adapters, ecosystem) ||
       typeof dependency !== 'string' || dependency.length > 255 || typeof image !== 'string' ||
       typeof target !== 'string' || target.length > 64 ||
       !/^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}$/.test(ecosystem === 'go' && target.startsWith('v') ? target.slice(1) : target) ||
       (ecosystem === 'go' && !target.startsWith('v'))) throw new Error('Invalid remediation request');
-  const adapter = adapters[ecosystem];
+  const adapter = adapters[ecosystem as keyof typeof adapters];
   if (!root || !lstatSync(root).isDirectory()) throw new Error('Expected a project directory');
   const stage = mkdtempSync(join(tmpdir(), 'remediation-'));
   try {

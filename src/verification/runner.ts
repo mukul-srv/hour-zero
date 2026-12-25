@@ -44,12 +44,17 @@ function archive(root: string): Buffer {
 
 function docker(args: string[], timeout = 30_000, input?: Buffer): Result {
   const result = spawnSync('docker', args, {
-    encoding: 'utf8', timeout, input, maxBuffer: 1024 * 1024, killSignal: 'SIGKILL',
+    timeout, input, maxBuffer: 1024 * 1024, killSignal: 'SIGKILL',
   });
   if (result.error || result.status === null) {
     return { exit: null, stdout: '', error: result.error?.message ?? 'Docker interrupted' };
   }
-  return { exit: result.status, stdout: result.stdout };
+  try {
+    const stdout = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(result.stdout);
+    return { exit: result.status, stdout };
+  } catch {
+    return { exit: null, stdout: '', error: 'Docker stdout is not valid UTF-8' };
+  }
 }
 
 // The operator supplies a trusted, preloaded Linux image with sleep and tar.

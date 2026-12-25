@@ -17,7 +17,7 @@ beforeEach(() => {
   snapshots = [];
   spawn.mockReset().mockImplementation((bin, args) => {
     if (bin === 'tar') snapshots.push(readdirSync(args[3]));
-    return { status: 0, stdout: bin === 'tar' ? Buffer.from('archive') : 'ok' };
+    return { status: 0, stdout: Buffer.from(bin === 'tar' ? 'archive' : 'ok') };
   });
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
@@ -47,6 +47,21 @@ it('copies filtered snapshots without mounts and reuses only the matching sandbo
   run.close();
   run.close();
   expect(commands().filter(args => args[0] === 'rm')).toHaveLength(2);
+});
+
+it('preserves the UTF-8 BOM and literal replacement characters', () => {
+  const run = createRunner(root, root, image);
+  const stdout = '\uFEFF\uFFFD';
+  spawn.mockReturnValueOnce({ status: 0, stdout: Buffer.from(stdout) });
+  expect(run('baseline', check)).toEqual({ exit: 0, stdout });
+  run.close();
+});
+
+it.each([0xfe, 0xff])('rejects invalid UTF-8 byte %i rather than substituting a replacement character', byte => {
+  const run = createRunner(root, root, image);
+  spawn.mockReturnValueOnce({ status: 0, stdout: Buffer.from([byte]) });
+  expect(run('candidate', check)).toEqual({ exit: null, stdout: '', error: 'Docker stdout is not valid UTF-8' });
+  expect(run('baseline', check).exit).toBeNull();
 });
 
 it('rejects traversal and destroys both containers on timeout', () => {

@@ -8,9 +8,10 @@ Covered only in part (static, from the files at each release tag, git clone only
 
 Also:
 
-- Exposure status comes from npm lockfiles (v2/v3) only. Other ecosystems are not covered.
+- The release crew determines exposure from npm lockfiles (v2/v3) only. The [platform pilot](PLATFORM.md) can draft changes for other ecosystems. A draft is not a verified fix.
 - Without `HZ_SAMPLE_DIR`, `HZ_TIRION=real` and `HZ_PUBLISH=1`, the Fixer and Verifier run their mock paths (deterministic, no git, no network). The mock merge is recorded as `how: mock`.
-- The sample app's own tests check only that `package.json` and `package-lock.json` agree. Real behaviour tests need an install, which the crew never does.
+- The sample tests check service status aggregation and manifest/lockfile consistency. They never install or execute the historical npm dependencies, so passing does not prove compatibility with those packages.
+- `npm test -- test/fixtures.test.ts test/disposable-go.test.ts` runs the sample in a disposable clone and a Go invoice CLI in a temporary copy (Go 1.20+; the Go test skips if Go is absent). The Go workspace maps exact versions to local modules without downloading packages. Both proposed upgrades fix half-cent rounding, but one gives a cent too much discount on smaller fractions. The test checks both outputs and reverses each patch. This is controlled test evidence, not an automated production gate or a test of public releases.
 - The unattended run uses a replay of real historical advisories (CISA KEV and OSV). Live mode is separate: it looks up only the newest 50 KEV entries, analyses one package per advisory, and misses a GHSA record that OSV does not link from the CVE. A `last_affected` bound is not applied, so exposure can be over-reported.
 - Deadlines are a template, not legal advice. 24 h and 72 h follow CRA Article 14(2) for actively exploited vulnerabilities in products in scope. The final report, due 14 days after a corrective measure is available, does not run from awareness and is not on the clock board. Awareness is a human and legal judgement. A human files anything with a regulator.
 - The Omega agents only comment. On qwen2.5:3b their text is often wrong, and handoffs chosen by the model rarely reach all five agents.

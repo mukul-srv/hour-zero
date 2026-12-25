@@ -1,0 +1,72 @@
+[
+  {
+    "name": "lodash",
+    "from": "3.10.1",
+    "to": "4.17.21",
+    "behavior": "m.default.chunk([1, 2, 3], 2)",
+    "repair": "m.default.flatMap?.([1, 2], n => [n, -n]).join(',') === '1,-1,2,-2'"
+  },
+  {
+    "name": "semver",
+    "from": "6.3.1",
+    "to": "7.6.3",
+    "behavior": "m.default.maxSatisfying(['1.2.0', '1.5.1', '2.0.0'], '^1.2.0')",
+    "repair": "m.default.subset?.('^1.5.0', '^1.0.0') === true"
+  },
+  {
+    "name": "commander",
+    "from": "7.2.0",
+    "to": "12.1.0",
+    "behavior": "new (m.Command ?? m.default.Command)().option('--port <number>').parse(['--port', '8080'], { from: 'user' }).opts()",
+    "repair": "new (m.Command ?? m.default.Command)().option('--color <name>', 'output color', 'blue').command('show').optsWithGlobals?.().color === 'blue'"
+  },
+  {
+    "name": "underscore",
+    "from": "1.8.3",
+    "to": "1.13.7",
+    "behavior": "m.default.uniq(['red', 'red', 'blue'])",
+    "repair": "m.default.chunk?.([1, 2, 3], 2)[1][0] === 3"
+  },
+  {
+    "name": "camelcase",
+    "from": "4.1.0",
+    "to": "7.0.1",
+    "behavior": "m.default('order-item count')",
+    "repair": "m.default('parse-URL', { preserveConsecutiveUppercase: true }) === 'parseURL'"
+  },
+  {
+    "name": "chalk",
+    "from": "2.4.2",
+    "to": "5.3.0",
+    "behavior": "m.default.red('alert').replace(/\\x1b\\[[0-9;]*m/g, '')",
+    "repair": "typeof m.Chalk === 'function' && new m.Chalk({ level: 1 }).overline('x') === '\\x1b[53mx\\x1b[55m'"
+  },
+  {
+    "name": "uuid",
+    "from": "8.3.2",
+    "to": "10.0.0",
+    "behavior": "m.v5('example.org', m.v5.DNS)",
+    "repair": "m.v7?.().charAt(14) === '7'"
+  },
+  {
+    "name": "axios",
+    "from": "0.27.2",
+    "to": "1.7.9",
+    "behavior": "m.default.getUri({ url: '/items', params: { page: 2 } })",
+    "repair": "m.default.AxiosHeaders?.from({ 'X-Mode': 'quiet' }).get('x-mode') === 'quiet'"
+  },
+  {
+    "name": "marked",
+    "from": "0.8.2",
+    "to": "4.3.0",
+    "behavior": "(m.marked ?? m.default)('**hello**').trim()",
+    "repair": "(m.marked ?? m.default).parseInline?.('**hello**') === '<strong>hello</strong>'"
+  },
+  {
+    "name": "escape-string-regexp",
+    "from": "1.0.5",
+    "to": "5.0.0",
+    "behavior": "m.default('a.b+c')",
+    "repair": "m.default('a-b') === 'a\\\\x2db'"
+  }
+]

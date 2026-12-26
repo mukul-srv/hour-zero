@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import type { LedgerEntry } from '../contracts/types.js';
 import { ROOT, type HzConfig } from '../config.js';
 import { deadlinesFor, hoursLeft } from '../ledger/clock.js';
+import { theme } from './theme.js';
 
 export interface AdvisoryRow {
   advisoryId: string;
@@ -111,18 +112,30 @@ export function renderMarkdown(rows: readonly AdvisoryRow[], now: Date): string 
 export function renderHtml(rows: readonly AdvisoryRow[], now: Date, root: string = ROOT): string {
   const template = readFileSync(resolve(root, 'src/report/template.html'), 'utf8');
   const table = (head: string[], body: string[][]): string =>
-    `<table><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr>${body.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>`;
-  const parts: string[] = ['<h2>Clock board</h2>'];
-  parts.push(table(['Advisory', 'Awareness', 'Deadline', 'Due', 'Hours left'], rows.flatMap((r) => r.deadlines.map((d) => [esc(r.advisoryId), esc(r.awarenessAt), esc(d.label), esc(d.dueAt), `<span class="${d.hoursLeft < 0 ? 'bad' : 'ok'}">${d.hoursLeft}</span>`]))));
-  for (const r of rows) {
-    parts.push(`<h2>${esc(r.advisoryId)} (${esc(r.package)})</h2><p>${esc(r.summary)}</p><p>Awareness: ${esc(r.awarenessAt)}</p>`);
+    `<table><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr>${body.map((r) => `<tr>${r.map((c, i) => `<td data-h="${esc(head[i] ?? '')}">${c}</td>`).join('')}</tr>`).join('')}</table>`;
+  const gauge = (from: string, due: string): string => {
+    const share = (now.getTime() - Date.parse(from)) / (Date.parse(due) - Date.parse(from));
+    return `<svg class="gauge" aria-hidden="true" viewBox="0 0 100 1" preserveAspectRatio="none"><rect width="${Math.round(Math.min(Math.max(share || 0, 0), 1) * 100)}" height="1"/></svg>`;
+  };
+  const slabs = rows.map((r, i) => {
+    const tone = r.deadlines.some((d) => d.hoursLeft < 0) ? 'bad' : r.human.length > 0 ? 'wait' : 'ok';
+    const action = r.human.length === 0 ? 'Nothing needs a human' : `${r.human.length} ${r.human.length === 1 ? 'item needs' : 'items need'} a human`;
+    return `<a class="slab ${tone}" href="#a${i}"><span class="big">${esc(r.advisoryId)}</span><span><b>${esc(r.package)}</b>${esc(r.summary)}</span><span class="go">${action}</span></a>`;
+  });
+  const parts: string[] = [...slabs, '<section><h2>Clock board</h2>'];
+  parts.push(table(['Advisory', 'Awareness', 'Deadline', 'Due', 'Hours left'], rows.flatMap((r) => r.deadlines.map((d) => [esc(r.advisoryId), esc(r.awarenessAt), esc(d.label), esc(d.dueAt), `<span class="${d.hoursLeft < 0 ? 'bad' : 'ok'}">${d.hoursLeft}</span>${gauge(r.awarenessAt, d.dueAt)}`]))), '</section>');
+  for (const [i, r] of rows.entries()) {
+    parts.push(`<section id="a${i}"><h2>${esc(r.advisoryId)} (${esc(r.package)})</h2><p>${esc(r.summary)}</p><p>Awareness: ${esc(r.awarenessAt)}</p>`);
     parts.push(table(['Release', 'Exposure', 'Role', 'Resolved', 'Support'], r.exposure.map((x) => [esc(x.tag), esc(x.status), esc(x.role ?? '-'), esc(x.resolvedVersion ?? '-'), esc(x.support ?? '-')])));
     if (r.coverage.length > 0) parts.push(table(COVERAGE_HEAD, r.coverage.map((c) => cells(c).map(esc))), `<p>${esc(COVERAGE_NOTE)}</p>`);
     parts.push(table(['Fix PR', 'Tag', 'Needs human', 'Note'], r.fixes.map((f) => [esc(f.prUrl ?? '-'), esc(f.tag), f.needsHuman ? '<span class="bad">yes</span>' : 'no', esc([f.reason, f.supersedes === undefined ? undefined : `supersedes ${f.supersedes}`].filter(Boolean).join('; ') || '-')])));
     parts.push(table(['Gate', 'Tag', 'Tests', 'Sonar', 'Merge allowed', 'Merged'], r.gates.map((g) => [esc(g.prRef), esc(g.tag), g.testsPassed ? 'pass' : 'fail', esc(g.sonarGate), g.mergeAllowed ? 'yes' : '<span class="bad">no</span>', g.merged ? 'yes' : 'no'])));
-    parts.push(`<p><strong>Needs a human:</strong> ${r.human.length === 0 ? 'nothing' : ''}</p>${r.human.length === 0 ? '' : `<ul>${r.human.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>`}`);
+    parts.push(`<p><strong>Needs a human:</strong> ${r.human.length === 0 ? 'nothing' : ''}</p>${r.human.length === 0 ? '' : `<ul>${r.human.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>`}</section>`);
   }
-  const css = template.split('<style>')[1]!.split('</style>')[0]!.replaceAll('\r\n', '\n');
+  const needing = rows.filter((r) => r.human.length > 0).length;
+  const verdict = rows.length === 0 ? 'No advisories tracked' : needing === 0 ? 'Nothing needs a human' : `${needing} ${needing === 1 ? 'advisory needs' : 'advisories need'} a human`;
+  const source = template.split('<style>')[1]!.split('</style>')[0]!;
+  const css = source.replaceAll('\r\n', '\n').replace('{{THEME}}', () => theme(root));
   const hash = createHash('sha256').update(css).digest('base64');
-  return template.replace('{{STYLE_HASH}}', hash).replace('{{GENERATED}}', esc(now.toISOString())).replace('{{BODY}}', () => parts.join('\n'));
+  return template.replace(source, () => css).replace('{{STYLE_HASH}}', hash).replace('{{VERDICT}}', verdict).replace('{{GENERATED}}', esc(now.toISOString())).replace('{{BODY}}', () => parts.join('\n'));
 }

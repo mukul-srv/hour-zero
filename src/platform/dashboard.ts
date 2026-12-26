@@ -20,14 +20,20 @@ function hash(value: string): string {
   return value.length > 12 ? `<span class="hash" tabindex="0" title="${escape(value)}">${escape(value)}</span>` : escape(value);
 }
 
+// The copy button needs the script, so it starts hidden.
+function command(label: string, line: string): string {
+  return `<div class="cmd"><strong>${label}</strong><button type="button" class="copy" hidden><span>Copy</span><span class="sr"> ${label.toLowerCase()} command</span></button><code>${line}</code></div>`;
+}
+
 function decision({ key, review, proposal }: Entry): string {
   if (review) return `<p>${labels[review.decision]} by <strong>${escape(review.reviewer)}</strong> · ${when(review.at)}</p>`;
   if (proposal.status === 'blocked') return '<p>Resolve the blocker before review.</p>';
   // HTML escaping alone would not protect a command pasted into a shell.
   if (!key || !/^[a-f0-9]{24}$/.test(key)) return '<p>Review key unavailable.</p>';
   return `<p>Replace &lt;reviewer&gt; with your name. Run one command in the project directory.</p>
-    <code>npm run platform -- review ${key} approved &lt;reviewer&gt;</code>
-    <code>npm run platform -- review ${key} rejected &lt;reviewer&gt;</code>`;
+    ${command('Approve', `npm run platform -- review ${key} approved &lt;reviewer&gt;`)}
+    ${command('Reject', `npm run platform -- review ${key} rejected &lt;reviewer&gt;`)}
+    <p class="sr" role="status"></p>`;
 }
 
 function row(item: Entry): string {
@@ -122,16 +128,48 @@ function filter() {
   document.querySelector('#count').textContent = shown + (shown === 1 ? ' finding' : ' findings');
 }
 // Rows are named only while filtering, so the theme wipe stays one piece.
+let turn = 0;
 function change() {
   if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return filter();
   const rows = document.querySelectorAll('details[data-repo]');
   const named = rows.length > 40 ? [] : [document.querySelector('.top'), ...rows];
   named.forEach((element, index) => { element.style.viewTransitionName = 'v' + index; });
-  document.startViewTransition(filter).finished.finally(() => {
+  const mine = ++turn;
+  const transition = document.startViewTransition(filter);
+  transition.ready?.catch(() => {});
+  transition.finished.finally(() => {
+    // A newer transition still needs the names.
+    if (mine !== turn) return;
     for (const element of named) element.style.viewTransitionName = '';
   });
 }
 repo.onchange = state.onchange = change;
+for (const button of document.querySelectorAll('.copy')) {
+  const block = button.parentElement;
+  const code = block.querySelector('code');
+  const said = block.parentElement.querySelector('[role=status]');
+  let timer;
+  button.hidden = false;
+  button.onclick = async () => {
+    const name = block.querySelector('strong').textContent + ' command';
+    let shown = 'Copied';
+    let spoken = name + ' copied';
+    said.textContent = '';
+    try { await navigator.clipboard.writeText(code.textContent); }
+    catch {
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      shown = 'Selected';
+      spoken = 'Copy was refused. ' + name + ' is selected; copy it with your keyboard or menu.';
+    }
+    button.firstElementChild.textContent = shown;
+    said.textContent = spoken;
+    clearTimeout(timer);
+    timer = setTimeout(() => { button.firstElementChild.textContent = 'Copy'; }, 3000);
+  };
+}
 filter();
 function clock() {
   const now = Date.now();
@@ -178,7 +216,11 @@ time { display:inline-block; font-variant-numeric:tabular-nums; font-weight:600 
 .go::after { content:'+'; margin-left:8px }
 [open] .go::after { content:'−' }
 [open] summary { border-bottom:4px solid var(--text) }
-.body { padding:12px 32px 28px }
+.body { padding:12px 32px 28px; border-left:16px solid var(--f); box-shadow:inset 2px 0 var(--text) }
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+.cmd { display:flex; flex-wrap:wrap; align-items:end; justify-content:space-between; gap:0 12px; margin-top:14px }
+.cmd code { flex-basis:100% }
+.copy { min-width:96px; min-height:44px; padding:4px 14px; border:3px solid var(--text); border-radius:0; background:var(--bg); color:var(--text); font:800 16px Sofia,system-ui,sans-serif; cursor:pointer }
 h3 { margin:18px 0 8px; font-size:22px; font-weight:800 }
 p { margin:8px 0 16px }
 dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:10px 24px; align-items:baseline }
@@ -197,4 +239,14 @@ footer { padding:24px 32px 48px }
   select { max-width:100% }
   dl { display:block }
   dt { margin-top:10px }
+}
+@media screen and (min-width:901px) {
+  .totals p { padding-block:6px }
+  .totals b, .meter b { font-size:40px }
+  .meter { padding-block:6px 10px }
+  .meter svg { height:18px; margin-top:4px }
+  .bar { padding-block:16px }
+}
+@media print {
+  code, .late, .go { background:none; color:#121212; border:2px solid #121212 }
 }`;

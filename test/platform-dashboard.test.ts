@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { expect, it } from 'vitest';
 import { dashboard } from '../src/platform/dashboard.js';
 import type { Case, Report } from '../src/platform/types.js';
@@ -104,4 +105,68 @@ it('keeps the demo styles, script and fonts identical to the ones the reports us
   for (const file of readdirSync('src/report/fonts')) {
     expect(readFileSync(`demo/fonts/${file}`).equals(readFileSync(`src/report/fonts/${file}`))).toBe(true);
   }
+});
+
+// Runs the page script against just enough DOM for filtering and copying.
+function run(writeText: (value: string) => Promise<void>) {
+  const js = dashboard(report(finding)).split('<script>')[1]!.split('</script>')[0]!;
+  const element = () => ({ style: { viewTransitionName: '' }, dataset: {}, textContent: '', value: '', hidden: false, classList: { toggle: () => {} } });
+  const repo = { ...element(), onchange: () => {} };
+  const row = element();
+  const said = element();
+  const code = { textContent: 'npm run platform -- review k approved <reviewer>' };
+  const shown = { textContent: 'Copy' };
+  const selected: unknown[] = [];
+  const block = { querySelector: (s: string) => (s === 'code' ? code : { textContent: 'Approve' }), parentElement: { querySelector: () => said } };
+  const button = { hidden: true, parentElement: block, firstElementChild: shown, onclick: async () => {} };
+  const finish: Array<() => void> = [];
+  const ready: Array<() => void> = [];
+  const found: Record<string, unknown> = { '#repo': repo, '#status': element(), '#empty': element(), '.columns': element(), '#count': element(), '.top': element() };
+  runInNewContext(js, {
+    document: {
+      documentElement: { dataset: {}, classList: { add: () => {} } },
+      querySelector: (s: string) => found[s] ?? null,
+      querySelectorAll: (s: string) => (s === '.copy' ? [button] : s.endsWith('[data-repo]') || s === '[data-repo]' ? [row] : []),
+      startViewTransition: (update: () => void) => { update(); return { finished: new Promise<void>(done => finish.push(done)) }; },
+      createRange: () => ({ selectNodeContents: (node: unknown) => selected.push(node) }),
+    },
+    addEventListener: (type: string, listen: () => void) => { if (type === 'DOMContentLoaded') ready.push(listen); },
+    getSelection: () => ({ removeAllRanges: () => {}, addRange: () => {} }),
+    navigator: { clipboard: { writeText } }, matchMedia: () => ({ matches: false }),
+    localStorage: { getItem: () => null }, sessionStorage: { getItem: () => null, setItem: () => {} }, location: { pathname: '/', hash: '' },
+    setInterval: () => {}, setTimeout: () => {}, clearTimeout: () => {},
+  });
+  for (const listen of ready) listen();
+  return { repo, row, said, code, shown, selected, button, finish };
+}
+
+it('keeps the transition names until the newest filter transition ends', async () => {
+  const page = run(async () => {});
+  page.repo.onchange();
+  page.repo.onchange();
+  page.finish[0]!();
+  await new Promise(done => setTimeout(done));
+  expect(page.row.style.viewTransitionName).toBe('v1');
+  page.finish[1]!();
+  await new Promise(done => setTimeout(done));
+  expect(page.row.style.viewTransitionName).toBe('');
+});
+
+it('labels each command and copies it exactly, or selects it when the clipboard is refused', async () => {
+  const html = dashboard(report(finding));
+  for (const label of ['Approve', 'Reject']) expect(html).toContain(`<div class="cmd"><strong>${label}</strong>`);
+
+  const copied: string[] = [];
+  const page = run(async value => { copied.push(value); });
+  expect(page.button.hidden).toBe(false);
+  await page.button.onclick();
+  expect(copied).toEqual([page.code.textContent]);
+  expect(page.shown.textContent).toBe('Copied');
+  expect(page.said.textContent).toBe('Approve command copied');
+
+  const refused = run(() => Promise.reject(new Error('denied')));
+  await refused.button.onclick();
+  expect(refused.selected).toEqual([refused.code]);
+  expect(refused.shown.textContent).toBe('Selected');
+  expect(refused.said.textContent).toContain('Copy was refused');
 });

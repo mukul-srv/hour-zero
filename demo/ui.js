@@ -43,7 +43,8 @@
       try { localStorage.setItem('hz-theme', next); } catch { /* not remembered */ }
       if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return apply();
       root.classList.add('wiping');
-      document.startViewTransition(apply).finished.finally(() => root.classList.remove('wiping'));
+      const done = () => root.classList.remove('wiping');
+      document.startViewTransition(apply).finished.then(done, done);
     });
   });
 })();

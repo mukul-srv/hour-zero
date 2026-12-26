@@ -153,7 +153,7 @@ for (const button of channels) {
   };
 }
 render();
-document.querySelector('main').hidden = false;
+document.querySelector('.sim').hidden = false;
 
 async function showMetrics() {
   const stats = byId('stats');

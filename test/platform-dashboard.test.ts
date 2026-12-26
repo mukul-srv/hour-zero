@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { dashboard } from '../src/platform/dashboard.js';
 import type { Case, Report } from '../src/platform/types.js';
@@ -30,6 +31,8 @@ it('renders an offline queue with two selectable decisions and deadline data', (
 it('allows only the bundled script and stylesheet in the offline dashboard', () => {
   const html = dashboard(report(finding));
   expect(html).not.toContain('unsafe-inline');
+  expect(html).toContain('font-src data:;');
+  expect(html.match(/url\([^)]*\)/g)!.every(url => url.startsWith('url(data:font/woff2;'))).toBe(true);
   for (const tag of ['script', 'style']) {
     const source = html.split(`<${tag}>`)[1]!.split(`</${tag}>`)[0]!;
     const hash = createHash('sha256').update(source).digest('base64');
@@ -67,4 +70,10 @@ it('keeps repository text, warnings and patch content inert and excludes shell m
   expect(page.match(/<script>/g)).toHaveLength(1);
   expect(page).not.toContain('whoami');
   expect(page).not.toContain('npm run platform');
+});
+
+it('keeps the demo fonts identical to the ones the reports embed', () => {
+  for (const file of readdirSync('src/report/fonts')) {
+    expect(readFileSync(`demo/fonts/${file}`).equals(readFileSync(`src/report/fonts/${file}`))).toBe(true);
+  }
 });

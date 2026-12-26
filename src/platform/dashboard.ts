@@ -217,7 +217,6 @@ time { display:inline-block; font-variant-numeric:tabular-nums; font-weight:600 
 [open] .go::after { content:'−' }
 [open] summary { border-bottom:4px solid var(--text) }
 .body { padding:12px 32px 28px; border-left:16px solid var(--f); box-shadow:inset 2px 0 var(--text) }
-.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
 .cmd { display:flex; flex-wrap:wrap; align-items:end; justify-content:space-between; gap:0 12px; margin-top:14px }
 .cmd code { flex-basis:100% }
 .copy { min-width:96px; min-height:44px; padding:4px 14px; border:3px solid var(--text); border-radius:0; background:var(--bg); color:var(--text); font:800 16px Sofia,system-ui,sans-serif; cursor:pointer }
@@ -249,4 +248,5 @@ footer { padding:24px 32px 48px }
 }
 @media print {
   code, .late, .go { background:none; color:#121212; border:2px solid #121212 }
+  .copy { display:none }
 }`;

@@ -57,7 +57,7 @@
     root.addEventListener('click', (event) => {
       if (event.target !== root) return;
       const { left, right, top, bottom } = button.getBoundingClientRect();
-      if (event.clientX >= left && event.clientX <= right && event.clientY >= top && event.clientY <= bottom) toggle();
+      if (right > left && event.clientX >= left && event.clientX <= right && event.clientY >= top && event.clientY <= bottom) toggle();
     });
   });
 })();

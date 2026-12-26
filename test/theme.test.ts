@@ -19,7 +19,7 @@ function boot(getItem: () => string | null): string {
 
 it('starts light whatever the system prefers and restores only a remembered choice', () => {
   expect(boot(() => null)).toBe('light');
-  expect(boot(() => 'citrus')).toBe('citrus');
+  expect(boot(() => 'dark')).toBe('dark');
   expect(boot(() => 'something else')).toBe('light');
   expect(boot(() => { throw new Error('blocked'); })).toBe('light');
   expect(readFileSync('src/report/ui.css', 'utf8')).not.toContain('prefers-color-scheme');
@@ -74,7 +74,7 @@ it('counts both clicks of a double click and lets only the newest transition cle
   rootClick({ target: root, clientX: 5, clientY: 5 });
   for (const update of updates) update();
   expect(root.dataset.theme).toBe('light');
-  expect(saved).toEqual(['citrus', 'light']);
+  expect(saved).toEqual(['dark', 'light']);
   finish[0]!();
   await new Promise(done => setTimeout(done));
   expect(root.classes.has('wiping')).toBe(true);

@@ -9,7 +9,7 @@ export const fontNotice = '<!-- Embedded fonts: Sofia Sans and Sofia Sans Extra 
 export const brand = `<span class="brand big"><svg aria-hidden="true" width="42" height="32" viewBox="0 0 42 32" fill="none" stroke="currentColor" stroke-width="3">
     <path d="M2 22h38M8 27h26M15 31h12M10 22a11 11 0 0 1 22 0M21 1v6M7 7l4 4m24-4-4 4"/></svg>Hour Zero</span>`;
 
-export const themeButton = '<button class="theme" type="button" aria-pressed="false" aria-label="Citrus theme" title="Citrus theme" hidden><i aria-hidden="true"></i><span aria-hidden="true">Citrus</span></button>';
+export const themeButton = '<button class="theme" type="button" aria-pressed="false" aria-label="Dark theme" title="Dark theme" hidden><i aria-hidden="true"></i><span aria-hidden="true">Dark</span></button>';
 
 export function escape(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -36,7 +36,7 @@ h1,h2,.big { font-family:SofiaX,'Roboto Condensed','Arial Narrow',sans-serif; fo
 .say h1 { font-size:clamp(60px,12vw,184px); line-height:.82; text-wrap:balance }
 .say p { margin:0 0 14px; font-weight:800 }
 .brand { display:flex; align-items:center; gap:10px; font-size:38px }
-.late { display:inline-block; padding:2px 8px; background:var(--ink); color:#fff }
+.late { display:inline-block; padding:2px 8px; background:var(--text); color:var(--bg) }
 .bad { --f:var(--bad) } .blk { --f:var(--blk) } .ok { --f:var(--ok) } .wait { --f:var(--wait) }
 :focus-visible { outline:3px solid var(--text); outline-offset:3px }
 @media (max-width:700px) { .say { padding-inline:20px } }

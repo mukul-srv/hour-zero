@@ -3,7 +3,7 @@
   const root = document.documentElement;
   let theme = 'light';
   try {
-    if (localStorage.getItem('hz-theme') === 'citrus') theme = 'citrus';
+    if (localStorage.getItem('hz-theme') === 'dark') theme = 'dark';
   } catch { /* storage can be blocked for local files */ }
   root.dataset.theme = theme;
   try {
@@ -34,13 +34,13 @@
     openAround();
     const button = document.querySelector('.theme');
     if (!button) return;
-    const show = () => button.setAttribute('aria-pressed', String(root.dataset.theme === 'citrus'));
+    const show = () => button.setAttribute('aria-pressed', String(root.dataset.theme === 'dark'));
     show();
     button.hidden = false;
     let turns = 0;
     const toggle = () => {
       // The choice is kept here: the page only changes inside the transition callback.
-      theme = theme === 'citrus' ? 'light' : 'citrus';
+      theme = theme === 'dark' ? 'light' : 'dark';
       const apply = () => { root.dataset.theme = theme; show(); };
       try { localStorage.setItem('hz-theme', theme); } catch { /* not remembered */ }
       if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return apply();

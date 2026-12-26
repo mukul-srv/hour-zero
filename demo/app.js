@@ -52,6 +52,11 @@ function text(tag, value) {
   return node;
 }
 
+// Long package names wrap after a slash or colon rather than mid-name.
+function breakable(value) {
+  return value.split(/(?<=[/:])/).flatMap((part, index) => (index ? [document.createElement('wbr'), part] : [part]));
+}
+
 // Confirms a change; the new content is already in place.
 function flash(element) {
   if (element.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -85,7 +90,7 @@ function render() {
   });
   byId('verdict').textContent = pending ? `${pending} ${pending === 1 ? 'fix needs' : 'fixes need'} review`
     : blocked ? `${blocked} ${blocked === 1 ? 'fix stays' : 'fixes stay'} blocked` : 'All fixes reviewed';
-  byId('component').textContent = name;
+  byId('component').replaceChildren(...breakable(name));
   byId('source').textContent = `${repo} · ${file}`;
   byId('summary').textContent = summary;
   byId('proposal').textContent = fix ? `Proposed update: ${version} to ${fix}` : `No safe patch for ${version}`;
@@ -106,11 +111,18 @@ for (const item of incidents) {
   const button = document.createElement('button');
   button.type = 'button';
   button.dataset.incident = item.id;
-  button.append(text('strong', item.name), text('span', `${item.id} · ${item.ecosystem}`), text('span', ''));
+  const title = document.createElement('strong');
+  title.append(...breakable(item.name));
+  button.append(title, text('span', `${item.id} · ${item.ecosystem}`), text('span', ''));
   button.onclick = () => {
     current = item;
     render();
     flash(document.querySelector('article'));
+    // Stacked layout: the detail is below the queue. CSS makes the scroll instant under reduced motion.
+    if (matchMedia('(max-width: 54rem)').matches) {
+      byId('component').focus({ preventScroll: true });
+      document.querySelector('article').scrollIntoView();
+    }
   };
   byId('queue').append(button);
 }

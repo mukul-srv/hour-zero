@@ -31,6 +31,7 @@ section > .bar,#counts { padding:16px 24px }
 #queue button[aria-pressed=true] { box-shadow:inset 16px 0 0 var(--ink); padding-left:40px }
 #queue button:focus-visible { outline-color:var(--ink); outline-offset:-8px }
 @media (hover:hover) { #queue button:enabled:hover { background:var(--wait); color:var(--ink) } #queue button[data-status=Blocked]:enabled:hover { background:var(--blk) } #queue button[data-status=Approved]:enabled:hover { background:var(--ok) } #queue button[data-status=Rejected]:enabled:hover { background:var(--bad) } }
+#queue strong,#component { overflow-wrap:break-word }
 #queue strong { grid-column:1/-1; font-size:clamp(34px,3.6vw,52px) }
 #queue span:last-child { font-weight:800 }
 article { padding:24px 32px 32px }
@@ -62,5 +63,7 @@ a:focus-visible { outline-color:var(--ink) }
 }
 @media (prefers-reduced-motion:reduce) { * { transition:none!important } }
 /* Hold the first paint for the rendered queue so nothing jumps; give up after a second if the script fails. */
-@media (scripting:enabled) { body:has(> main[hidden]) { animation:hold 1s step-end } }
+@media (scripting:enabled) and (prefers-reduced-motion:no-preference) { body:has(> main[hidden]) { animation:hold 1s step-end } }
+/* With reduced motion there is no hold: the empty queue keeps its space, so the footer does not jump into view. */
+@media (scripting:enabled) and (prefers-reduced-motion:reduce) { main[hidden] { display:block!important; visibility:hidden; min-height:100vh } }
 @keyframes hold { from { visibility:hidden } }

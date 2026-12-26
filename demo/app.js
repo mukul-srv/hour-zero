@@ -76,7 +76,8 @@ function render() {
     button.dataset.status = status(item);
     button.lastElementChild.textContent = status(item);
   });
-  byId('verdict').textContent = pending ? `${pending} ${pending === 1 ? 'fix needs' : 'fixes need'} review` : `${blocked} fixes stay blocked`;
+  byId('verdict').textContent = pending ? `${pending} ${pending === 1 ? 'fix needs' : 'fixes need'} review`
+    : blocked ? `${blocked} ${blocked === 1 ? 'fix stays' : 'fixes stay'} blocked` : 'All fixes reviewed';
   byId('component').textContent = name;
   byId('source').textContent = `${repo} · ${file}`;
   byId('summary').textContent = summary;
@@ -158,7 +159,8 @@ async function showMetrics() {
     byId('run').href = url;
     byId('run').hidden = false;
   } catch {
-    stats.textContent = 'Scan metrics unavailable. Try reloading later.';
+    stats.textContent = 'Real scan metrics unavailable. Try reloading later.';
+    document.querySelector('footer').classList.add('quiet');
   }
 }
 showMetrics();

@@ -1,7 +1,7 @@
 @font-face { font-family:Sofia; font-weight:1 1000; src:url('./fonts/sofia.woff2') format('woff2') }
 @font-face { font-family:SofiaX; font-weight:900; src:url('./fonts/sofia-x.woff2') format('woff2') }
-:root { color-scheme:light dark; --ink:#121212; --bg:#FFF3E0; --text:#141414; --bad:#FF6A45; --blk:#FF9FDC; --ok:#B9F24D; --act:#8AA6FF; --wait:#FFD935; --idle:#CFC6B6 }
-@media (prefers-color-scheme:dark) { :root { --bg:#141414; --text:#F4FF8A; --bad:#FF7B4A; --blk:#FFB3D1; --ok:#5FE0A0; --act:#FFFFFF; --wait:#FFB52E; --idle:#D3D98F } }
+:root { color-scheme:light dark; --ink:#121212; --bg:#FFF3E0; --text:#141414; --bad:#FF6A45; --blk:#FF9FDC; --ok:#B9F24D; --act:#8AA6FF; --wait:#FFD935; }
+@media (prefers-color-scheme:dark) { :root { --bg:#141414; --text:#F4FF8A; --bad:#FF7B4A; --blk:#FFB3D1; --ok:#5FE0A0; --act:#9AB4FF; --wait:#FFB52E; } }
 * { box-sizing:border-box }
 body { margin:0; background:var(--bg); color:var(--text); font:500 18px/1.4 Sofia,system-ui,sans-serif; font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
 p,h1,h2,h3 { margin:0 }
@@ -51,6 +51,8 @@ article { padding:24px 32px 32px }
 #timeline li { padding:10px 0; border-bottom:2px solid var(--text) }
 #preview { margin-top:14px; padding:14px 18px; border:4px solid var(--text); font-weight:700 }
 footer { padding:30px 32px; background:var(--ok); color:var(--ink); border-bottom:4px solid var(--text) }
+footer.quiet { padding-block:10px; background:none; color:var(--text) }
+footer.quiet .bar > div:first-child { display:none }
 a { display:inline-flex; align-items:center; min-height:44px; color:var(--ink); font-weight:800 }
 a:focus-visible { outline-color:var(--ink) }
 @media (max-width:54rem) {

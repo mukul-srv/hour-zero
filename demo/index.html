@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; font-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>First Light · Hour Zero</title>
   <link rel="stylesheet" href="./style.css">
@@ -10,36 +10,21 @@
 </head>
 <body>
   <header>
-    <svg class="dawn" aria-hidden="true" viewBox="0 0 600 240" fill="none">
-      <defs>
-        <radialGradient id="glow"><stop stop-color="#ffad62"/><stop offset="1" stop-color="#e99760" stop-opacity="0"/></radialGradient>
-        <linearGradient id="day" x2="0" y2="1"><stop stop-color="#fff3d1"/><stop offset="1" stop-color="#ef8657"/></linearGradient>
-        <pattern id="water" width="150" height="31" patternUnits="userSpaceOnUse"><path d="M5 3h48m22 5h23m7 6h44M0 21h30m16 4h56" stroke="#9cd5d0" opacity=".25"/></pattern>
-      </defs>
-      <ellipse cx="320" cy="166" rx="280" ry="210" fill="url(#glow)"/>
-      <g transform="translate(320 136)" stroke="#ffe2b8">
-        <circle r="135" opacity=".32"/><circle r="114" opacity=".66"/>
-        <circle r="100" stroke-width="6" stroke-dasharray="1 4.236"/>
-        <circle r="104" stroke-width="15" stroke-dasharray="1.5 25.727"/>
-        <path d="M-114 0A114 114 0 0 1-57-98.73" stroke-width="2"/><circle cx="-57" cy="-98.73" r="3" fill="#fff3d1"/>
-        <circle r="79" fill="url(#day)"/>
-        <path d="M-39-32 0 0 29-55" stroke="#162635" stroke-width="4" stroke-linecap="round"/><circle r="5" fill="#162635" stroke="none"/>
-      </g>
-      <path fill="#102633" d="M0 170h600v70H0z"/><path fill="url(#water)" d="M0 170h600v70H0z"/>
-      <path stroke="#ffdda6" d="M0 170h600m-363 4h168m-139 4h93m-125 6h32m10-1h114m-133 6h104m-76 6h86m-101 5h56m-23 6h48m-69 8h30m13 8h19m-47 6h23"/>
-    </svg>
-    <div class="wrap mast">
-      <div class="brand">
-        <svg aria-hidden="true" width="36" height="30" viewBox="0 0 42 32" fill="none" stroke="currentColor" stroke-width="2">
+    <div class="top">
+      <span class="brand">
+        <svg aria-hidden="true" width="36" height="30" viewBox="0 0 42 32" fill="none" stroke="currentColor" stroke-width="3">
           <path d="M2 22h38M8 27h26M15 31h12M10 22a11 11 0 0 1 22 0M21 1v6M7 7l4 4m24-4-4 4"/>
         </svg>Hour Zero
-      </div>
-      <h1>First <em>Light</em></h1>
-      <p>Review overnight fixes in a synthetic demo.<br>Nothing gets sent, published or merged.</p>
+      </span>
+      <span>First Light</span>
+    </div>
+    <div class="say">
+      <h1 id="verdict">First Light</h1>
+      <p>Review overnight fixes in a synthetic demo. Nothing gets sent, published or merged.</p>
     </div>
   </header>
   <noscript>Enable JavaScript to review the five simulated incidents.</noscript>
-  <main class="wrap" hidden>
+  <main hidden>
     <section aria-labelledby="queue-title">
       <div class="bar">
         <h2 id="queue-title">Review queue</h2>
@@ -76,7 +61,7 @@
     <p class="sr" role="status" id="announcement"></p>
   </main>
   <footer>
-    <div class="wrap bar">
+    <div class="bar">
       <div>
         <h2>Real scan metrics</h2>
         <p>GitHub Actions totals, separate from the demo.</p>

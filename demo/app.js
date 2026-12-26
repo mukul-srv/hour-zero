@@ -76,6 +76,7 @@ function render() {
     button.dataset.status = status(item);
     button.lastElementChild.textContent = status(item);
   });
+  byId('verdict').textContent = pending ? `${pending} ${pending === 1 ? 'fix needs' : 'fixes need'} review` : `${blocked} fixes stay blocked`;
   byId('component').textContent = name;
   byId('source').textContent = `${repo} · ${file}`;
   byId('summary').textContent = summary;

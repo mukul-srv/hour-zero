@@ -119,7 +119,7 @@ export function renderHtml(rows: readonly AdvisoryRow[], now: Date, root: string
     const row = (r: string[]): string => {
       const shown = r.map((c, i) => `<td${folded.includes(i) ? ' class="extra"' : ''} data-h="${esc(head[i] ?? '')}">${c}</td>`).join('');
       const hidden = folded.map((i) => `<dt>${esc(head[i] ?? '')}</dt><dd>${r[i] ?? ''}</dd>`).join('');
-      return `<tr>${shown}<td class="more"><details><summary>More<span class="sr"> about ${(r[0] ?? '').replace(/<[^>]*>/g, ' ').trim()}</span></summary><dl>${hidden}</dl></details></td></tr>`;
+      return `<tr>${shown}<td class="more"><details><summary>More<span class="sr"> about ${(r[0] ?? '').replace(/<[^<>]*>/g, ' ').trim()}</span></summary><dl>${hidden}</dl></details></td></tr>`;
     };
     return body.length === 0 ? `<p>${none}</p>` : `<table><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr>${body.map(row).join('')}</table>`;
   };

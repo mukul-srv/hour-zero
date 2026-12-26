@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { expect, it } from 'vitest';
 import { dashboard } from '../src/platform/dashboard.js';
@@ -64,7 +65,8 @@ it('counts both clicks of a double click and lets only the newest transition cle
     localStorage: { getItem: () => null, setItem: (_: string, value: string) => saved.push(value) },
     sessionStorage: { getItem: () => null, setItem: () => {} }, location: { pathname: '/', hash: '' },
     matchMedia: () => ({ matches: false }),
-  });
+    // The file name lets coverage credit the sandboxed run to the script.
+  }, { filename: pathToFileURL('src/report/ui.js').href });
   ready();
   click();
   // The second click of a double click reaches the root while the transition runs.

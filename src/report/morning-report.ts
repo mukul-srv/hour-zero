@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import type { LedgerEntry } from '../contracts/types.js';
 import { ROOT, type HzConfig } from '../config.js';
 import { deadlinesFor, hoursLeft } from '../ledger/clock.js';
-import { brand, fontNotice, theme } from './theme.js';
+import { brand, fontNotice, theme, themeButton, uiScript, when } from './theme.js';
 
 export interface AdvisoryRow {
   advisoryId: string;
@@ -138,9 +138,9 @@ export function renderHtml(rows: readonly AdvisoryRow[], now: Date, root: string
     const action = human.length === 0 ? 'Nothing needs a human' : `${human.length} ${human.length === 1 ? 'item needs' : 'items need'} a human`;
     return `<a class="slab ${tone}" href="#${anchor}"><span class="big">${esc(r.advisoryId)}</span><span><b>${esc(r.package)}</b>${esc(r.summary)}${late > 0 ? `<br><span class="late">${late} overdue</span>` : ''}</span><span class="go">${action}</span></a>`;
   };
-  const clock = (list: Item[]): string => table(['Advisory', 'Awareness', 'Deadline', 'Due', 'Hours left'], list.flatMap(({ r }) => r.deadlines.map((d) => [esc(r.advisoryId), esc(r.awarenessAt), esc(d.label), esc(d.dueAt), `<span${d.hoursLeft < 0 ? ' class="late"' : ''}>${d.hoursLeft}</span>${gauge(r.awarenessAt, d.dueAt)}`])), 'No deadlines');
+  const clock = (list: Item[]): string => table(['Advisory', 'Awareness', 'Deadline', 'Due', 'Hours left'], list.flatMap(({ r }) => r.deadlines.map((d) => [esc(r.advisoryId), when(r.awarenessAt), esc(d.label), when(d.dueAt), `<span${d.hoursLeft < 0 ? ' class="late"' : ''}>${d.hoursLeft}</span>${gauge(r.awarenessAt, d.dueAt)}`])), 'No deadlines');
   const detail = ({ r, human, anchor }: Item): string => {
-    const parts = [`<section id="${anchor}"><h2>${esc(r.advisoryId)} (${esc(r.package)})</h2><p>${esc(r.summary)}</p><p>Awareness: ${esc(r.awarenessAt)}</p>`];
+    const parts = [`<section id="${anchor}"><h2>${esc(r.advisoryId)} (${esc(r.package)})</h2><p>${esc(r.summary)}</p><p>Awareness: ${when(r.awarenessAt)}</p>`];
     parts.push(table(['Release', 'Exposure', 'Role', 'Resolved', 'Support'], r.exposure.map((x) => [esc(x.tag), esc(x.status), esc(x.role ?? '-'), esc(x.resolvedVersion ?? '-'), esc(x.support ?? '-')]), 'No exposure recorded'));
     if (r.coverage.length > 0) parts.push(table(COVERAGE_HEAD, r.coverage.map((c) => cells(c).map(esc)), ''), `<p>${esc(COVERAGE_NOTE)}</p>`);
     parts.push(table(['Fix PR', 'Tag', 'Needs human', 'Note'], r.fixes.map((f) => [esc(f.prUrl ?? '-'), esc(f.tag), f.needsHuman ? '<span class="blk">yes</span>' : 'no', esc([f.reason, f.supersedes === undefined ? undefined : `supersedes ${f.supersedes}`].filter(Boolean).join('; ') || '-')]), 'No fix PR'));
@@ -161,7 +161,9 @@ export function renderHtml(rows: readonly AdvisoryRow[], now: Date, root: string
   const css = source.replaceAll('\r\n', '\n').replace('{{THEME}}', () => theme(root));
   const hash = createHash('sha256').update(css).digest('base64');
   const stamp = now.toISOString();
-  return template.replace(source, () => css).replace('{{STYLE_HASH}}', hash).replace('{{FONT_NOTICE}}', fontNotice).replace('{{BRAND}}', () => brand)
-    .replace('{{STAMP}}', `<time datetime="${stamp}" title="${stamp}">${stamp.slice(0, 16).replace('T', ' ')} UTC</time>`)
-    .replace('{{VERDICT}}', verdict).replace('{{GENERATED}}', esc(stamp)).replace('{{BODY}}', () => parts.join('\n'));
+  const js = uiScript(root);
+  return template.replace(source, () => css).replace('{{STYLE_HASH}}', hash)
+    .replace('{{SCRIPT_HASH}}', createHash('sha256').update(js).digest('base64')).replace('{{SCRIPT}}', () => js).replace('{{THEME_BUTTON}}', themeButton).replace('{{FONT_NOTICE}}', fontNotice).replace('{{BRAND}}', () => brand)
+    .replace('{{STAMP}}', () => when(stamp))
+    .replace('{{VERDICT}}', verdict).replace('{{GENERATED}}', () => when(stamp)).replace('{{BODY}}', () => parts.join('\n'));
 }

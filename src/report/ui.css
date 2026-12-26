@@ -1,0 +1,80 @@
+:root { color-scheme:light; --ink:#121212; --bg:#FFF3E0; --text:#141414; --bad:#FF6A45; --blk:#FF9FDC; --ok:#B9F24D; --act:#8AA6FF; --wait:#FFD935;
+  --press:120ms; --quick:180ms; --enter:450ms; --ease:cubic-bezier(.2,.7,.2,1) }
+:root[data-theme=citrus] { --bg:#F4FF8A; --bad:#FF7B4A; --blk:#FFB3D1; --ok:#5FE0A0; --act:#FFFFFF; --wait:#FFB52E }
+[hidden] { display:none!important }
+html { scroll-padding-top:84px; -webkit-tap-highlight-color:transparent }
+
+.top { position:sticky; top:-10px; z-index:5; display:flex; align-items:center; gap:8px 20px; min-height:76px; margin:0; padding:14px 32px; border-bottom:4px solid var(--text); background:var(--bg); font-weight:700; line-height:1.3 }
+.top .brand { flex:none; margin-right:auto; transform-origin:left center }
+.top > span:not(.brand) { min-width:0; text-align:right }
+button.theme { flex:none; display:inline-flex; align-items:center; justify-content:center; gap:8px; min-width:44px; min-height:44px; padding:0 12px; border:3px solid var(--text); border-radius:0; background:var(--bg); color:var(--text); font:800 16px Sofia,system-ui,sans-serif; cursor:pointer }
+.theme i { width:18px; height:18px; border:2px solid currentColor; background:#F4FF8A }
+.theme[aria-pressed=true] i { background:#B9F24D; box-shadow:inset 0 -8px #FF9FDC }
+
+.slab, details[data-status] > summary, #queue button { position:relative }
+.slab::before, details[data-status] > summary::before, #queue button::before { content:''; position:absolute; top:0; bottom:0; left:0; width:10px; background:var(--ink); transform:scaleX(0); transform-origin:left }
+.slab:active::before, details[data-status] > summary:active::before, #queue button:active::before { transform:none }
+.fold > summary:active, select:active, button:enabled:active, .go:active { filter:brightness(.92) }
+a:not(.slab):active { text-decoration-thickness:3px }
+@media (hover:hover) {
+  .slab:hover::before, details[data-status] > summary:hover::before, #queue button:hover::before { transform:none }
+  .fold > summary:hover { text-decoration:underline; text-decoration-thickness:3px; text-underline-offset:6px }
+  select:hover, button.theme:hover { box-shadow:0 4px 0 var(--text) }
+  a:not(.slab):hover { text-decoration-thickness:3px }
+}
+
+@media (prefers-reduced-motion:no-preference) {
+  html { scroll-behavior:smooth }
+  .slab::before, details[data-status] > summary::before, #queue button::before { transition:transform var(--quick) var(--ease) }
+  .go, button, select, #queue button > * { transition:transform var(--press) var(--ease), translate var(--quick) var(--ease), box-shadow var(--quick) var(--ease), background-color var(--press), color var(--press), filter var(--press) }
+  .slab:active .go, summary:active .go, button:enabled:active, select:active { transform:scale(.97) }
+  .go::after { display:inline-block; transition:transform var(--quick) var(--ease) }
+
+  h1 { animation:rise var(--enter) var(--ease) backwards }
+  .say { position:relative }
+  .top::after, .say::after { content:''; position:absolute; left:0; right:0; bottom:-4px; height:4px; background:var(--bg); transform:scaleX(0); transform-origin:right; animation:uncover var(--enter) 120ms var(--ease) backwards }
+  .meter rect { transform-origin:0 0; animation:fill var(--enter) 320ms var(--ease) backwards }
+  .seen h1, .seen .top::after, .seen .say::after, .seen .meter rect { animation:none }
+
+  @supports (interpolate-size:allow-keywords) {
+    :root { interpolate-size:allow-keywords }
+    details::details-content { block-size:0; overflow:clip; opacity:0; transition:block-size 240ms var(--ease), opacity 240ms, content-visibility 240ms allow-discrete }
+    details[open]::details-content { block-size:auto; opacity:1 }
+  }
+  @supports (animation-timeline:view()) {
+    .slab > *, details[data-status] > summary > * { animation:settle linear both; animation-timeline:view(); animation-range:entry 0% entry 100% }
+    .gauge rect { transform-origin:0 0; animation:fill linear both; animation-timeline:view(); animation-range:entry 0% cover 25% }
+    .top .brand { animation:condense linear both; animation-timeline:scroll(root); animation-range:0 120px }
+    .report .top::before { content:''; position:absolute; z-index:1; left:0; right:0; bottom:-4px; height:4px; background:var(--bad); transform-origin:left; animation:fill linear both; animation-timeline:scroll(root) }
+  }
+  html.wiping::view-transition-old(root) { animation:none }
+  html.wiping::view-transition-new(root) { animation:wipe 400ms var(--ease) }
+  ::view-transition-group(*) { animation-duration:240ms; animation-timing-function:var(--ease) }
+  ::view-transition-group(v0) { z-index:1 }
+}
+@media (prefers-reduced-motion:no-preference) and (hover:hover) {
+  .slab:hover .go, details[data-status] > summary:hover .go { translate:0 -2px }
+  #queue button:hover > * { translate:8px 0 }
+  select:hover, button.theme:hover { translate:0 -2px }
+  [data-status]:not([open]) > summary:hover .go::after { transform:rotate(90deg) }
+}
+@keyframes rise { from { opacity:0; transform:translateY(14px) } }
+@keyframes uncover { from { transform:scaleX(1) } }
+@keyframes fill { from { transform:scaleX(0) } }
+@keyframes settle { from { translate:0 14px } }
+@keyframes condense { to { transform:scale(.84) } }
+@keyframes wipe { from { clip-path:inset(0 0 100% 0) } to { clip-path:inset(0) } }
+
+@media (max-width:700px) {
+  .top { gap:12px; padding-inline:20px; font-size:13px }
+  .top .brand { font-size:30px; gap:8px }
+  .top .brand svg { width:32px; height:24px }
+  button.theme { padding:0 }
+  .theme span { display:none }
+}
+@media print {
+  *, *::before, *::after { animation:none!important; transition:none!important }
+  .top { position:static }
+  .theme { display:none!important }
+  details::details-content { content-visibility:visible!important; block-size:auto!important; opacity:1!important }
+}

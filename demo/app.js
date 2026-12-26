@@ -52,6 +52,13 @@ function text(tag, value) {
   return node;
 }
 
+// Confirms a change; the new content is already in place.
+function flash(element) {
+  if (element.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    element.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'cubic-bezier(.2,.7,.2,1)' });
+  }
+}
+
 function preview() {
   const action = { 'Awaiting review': 'Review proposed fix', Blocked: 'Investigate blocked fix' };
   const state = status(current);
@@ -76,6 +83,8 @@ function render() {
     button.dataset.status = status(item);
     button.lastElementChild.textContent = status(item);
   });
+  byId('verdict').textContent = pending ? `${pending} ${pending === 1 ? 'fix needs' : 'fixes need'} review`
+    : blocked ? `${blocked} ${blocked === 1 ? 'fix stays' : 'fixes stay'} blocked` : 'All fixes reviewed';
   byId('component').textContent = name;
   byId('source').textContent = `${repo} · ${file}`;
   byId('summary').textContent = summary;
@@ -101,6 +110,7 @@ for (const item of incidents) {
   button.onclick = () => {
     current = item;
     render();
+    flash(document.querySelector('article'));
   };
   byId('queue').append(button);
 }
@@ -109,6 +119,7 @@ function decide(value) {
   if (status(current) !== 'Awaiting review') return;
   decisions.set(current, value);
   render();
+  flash(byId('state'));
   byId('state').focus();
 }
 
@@ -126,6 +137,7 @@ for (const button of channels) {
     channel = button.textContent;
     for (const option of channels) option.setAttribute('aria-pressed', String(button === option));
     preview();
+    flash(byId('preview'));
   };
 }
 render();
@@ -157,7 +169,8 @@ async function showMetrics() {
     byId('run').href = url;
     byId('run').hidden = false;
   } catch {
-    stats.textContent = 'Scan metrics unavailable. Try reloading later.';
+    stats.textContent = 'Real scan metrics unavailable. Try reloading later.';
+    document.querySelector('footer').classList.add('quiet');
   }
 }
 showMetrics();

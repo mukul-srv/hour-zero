@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import type { LedgerEntry } from '../contracts/types.js';
 import { ROOT, type HzConfig } from '../config.js';
 import { deadlinesFor, hoursLeft } from '../ledger/clock.js';
+import { brand, fontNotice, theme, themeButton, uiScript, when } from './theme.js';
 
 export interface AdvisoryRow {
   advisoryId: string;
@@ -74,7 +75,7 @@ export function buildRows(entries: readonly LedgerEntry[], config: HzConfig, now
     for (const g of row.gates) if (!g.mergeAllowed) row.human.push(`${g.tag}: merge blocked (tests ${g.testsPassed ? 'pass' : 'fail'}, gate ${g.sonarGate})`);
     for (const g of row.gates) if (g.mergeAllowed && !g.merged) row.human.push(`${g.tag}: merge not confirmed; check ${g.prRef}`);
     for (const x of row.exposure) if (x.status === 'unknown') row.human.push(`${x.tag}: exposure unknown`);
-    for (const d of row.deadlines) if (d.hoursLeft < 0) row.human.push(`${d.label} is overdue; a human decides what to file`);
+    for (const d of row.deadlines) if (d.hoursLeft < 0) row.human.push(overdueNote(d.label));
     rows.push(row);
   }
   return rows;
@@ -83,6 +84,9 @@ export function buildRows(entries: readonly LedgerEntry[], config: HzConfig, now
 function opt<K extends string>(key: K, value: unknown): Partial<Record<K, string>> {
   return typeof value === 'string' ? ({ [key]: value } as Record<K, string>) : {};
 }
+
+const overdue = (r: AdvisoryRow): AdvisoryRow['deadlines'] => r.deadlines.filter((d) => d.hoursLeft < 0);
+const overdueNote = (label: string): string => `${label} is overdue; a human decides what to file`;
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -110,19 +114,56 @@ export function renderMarkdown(rows: readonly AdvisoryRow[], now: Date): string 
 
 export function renderHtml(rows: readonly AdvisoryRow[], now: Date, root: string = ROOT): string {
   const template = readFileSync(resolve(root, 'src/report/template.html'), 'utf8');
-  const table = (head: string[], body: string[][]): string =>
-    `<table><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr>${body.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>`;
-  const parts: string[] = ['<h2>Clock board</h2>'];
-  parts.push(table(['Advisory', 'Awareness', 'Deadline', 'Due', 'Hours left'], rows.flatMap((r) => r.deadlines.map((d) => [esc(r.advisoryId), esc(r.awarenessAt), esc(d.label), esc(d.dueAt), `<span class="${d.hoursLeft < 0 ? 'bad' : 'ok'}">${d.hoursLeft}</span>`]))));
-  for (const r of rows) {
-    parts.push(`<h2>${esc(r.advisoryId)} (${esc(r.package)})</h2><p>${esc(r.summary)}</p><p>Awareness: ${esc(r.awarenessAt)}</p>`);
-    parts.push(table(['Release', 'Exposure', 'Role', 'Resolved', 'Support'], r.exposure.map((x) => [esc(x.tag), esc(x.status), esc(x.role ?? '-'), esc(x.resolvedVersion ?? '-'), esc(x.support ?? '-')])));
-    if (r.coverage.length > 0) parts.push(table(COVERAGE_HEAD, r.coverage.map((c) => cells(c).map(esc))), `<p>${esc(COVERAGE_NOTE)}</p>`);
-    parts.push(table(['Fix PR', 'Tag', 'Needs human', 'Note'], r.fixes.map((f) => [esc(f.prUrl ?? '-'), esc(f.tag), f.needsHuman ? '<span class="bad">yes</span>' : 'no', esc([f.reason, f.supersedes === undefined ? undefined : `supersedes ${f.supersedes}`].filter(Boolean).join('; ') || '-')])));
-    parts.push(table(['Gate', 'Tag', 'Tests', 'Sonar', 'Merge allowed', 'Merged'], r.gates.map((g) => [esc(g.prRef), esc(g.tag), g.testsPassed ? 'pass' : 'fail', esc(g.sonarGate), g.mergeAllowed ? 'yes' : '<span class="bad">no</span>', g.merged ? 'yes' : 'no'])));
-    parts.push(`<p><strong>Needs a human:</strong> ${r.human.length === 0 ? 'nothing' : ''}</p>${r.human.length === 0 ? '' : `<ul>${r.human.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>`}`);
-  }
-  const css = template.split('<style>')[1]!.split('</style>')[0]!.replaceAll('\r\n', '\n');
+  const table = (head: string[], body: string[][], none: string): string =>
+    body.length === 0 ? `<p>${none}</p>` : `<table><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr>${body.map((r) => `<tr>${r.map((c, i) => `<td data-h="${esc(head[i] ?? '')}">${c}</td>`).join('')}</tr>`).join('')}</table>`;
+  const gauge = (from: string, due: string): string => {
+    const span = Date.parse(due) - Date.parse(from);
+    // A window with no length is either reached or not.
+    const share = span > 0 ? (now.getTime() - Date.parse(from)) / span : Number(now.getTime() >= Date.parse(due));
+    return `<svg class="gauge" aria-hidden="true" viewBox="0 0 100 1" preserveAspectRatio="none"><rect width="${Math.round(Math.min(Math.max(share || 0, 0), 1) * 100)}" height="1"/></svg>`;
+  };
+  // An overdue deadline is something for a human, listed once.
+  const items = rows.map((r) => {
+    const human = [...r.human, ...overdue(r).map((d) => overdueNote(d.label)).filter((note) => !r.human.includes(note))];
+    const late = overdue(r).length;
+    const blocked = r.fixes.some((f) => f.needsHuman) || r.gates.some((g) => !g.mergeAllowed);
+    return { r, human, late, rank: late > 0 ? 0 : human.length > 0 ? 1 : 2, tone: blocked ? 'blk' : human.length > 0 ? 'wait' : 'ok' };
+  }).sort((a, b) => a.rank - b.rank).map((item, i) => ({ ...item, anchor: `a${i}` }));
+  type Item = (typeof items)[number];
+  const open = items.filter((x) => x.human.length > 0);
+  const clear = items.filter((x) => x.human.length === 0);
+  const count = `${clear.length} clear ${clear.length === 1 ? 'advisory' : 'advisories'}`;
+  const fold = (title: string, inner: string[]): string => `<details class="fold"><summary>${title}</summary>${inner.join('\n')}</details>`;
+  const slab = ({ r, human, late, tone, anchor }: Item): string => {
+    const action = human.length === 0 ? 'Nothing needs a human' : `${human.length} ${human.length === 1 ? 'item needs' : 'items need'} a human`;
+    return `<a class="slab ${tone}" href="#${anchor}"><span class="big">${esc(r.advisoryId)}</span><span><b>${esc(r.package)}</b>${esc(r.summary)}${late > 0 ? `<br><span class="late">${late} overdue</span>` : ''}</span><span class="go">${action}</span></a>`;
+  };
+  const clock = (list: Item[]): string => table(['Advisory', 'Awareness', 'Deadline', 'Due', 'Hours left'], list.flatMap(({ r }) => r.deadlines.map((d) => [esc(r.advisoryId), when(r.awarenessAt), esc(d.label), when(d.dueAt), `<span${d.hoursLeft < 0 ? ' class="late"' : ''}>${d.hoursLeft}</span>${gauge(r.awarenessAt, d.dueAt)}`])), 'No deadlines');
+  const detail = ({ r, human, anchor }: Item): string => {
+    const parts = [`<section id="${anchor}"><h2>${esc(r.advisoryId)} (${esc(r.package)})</h2><p>${esc(r.summary)}</p><p>Awareness: ${when(r.awarenessAt)}</p>`];
+    parts.push(table(['Release', 'Exposure', 'Role', 'Resolved', 'Support'], r.exposure.map((x) => [esc(x.tag), esc(x.status), esc(x.role ?? '-'), esc(x.resolvedVersion ?? '-'), esc(x.support ?? '-')]), 'No exposure recorded'));
+    if (r.coverage.length > 0) parts.push(table(COVERAGE_HEAD, r.coverage.map((c) => cells(c).map(esc)), ''), `<p>${esc(COVERAGE_NOTE)}</p>`);
+    parts.push(table(['Fix PR', 'Tag', 'Needs human', 'Note'], r.fixes.map((f) => [esc(f.prUrl ?? '-'), esc(f.tag), f.needsHuman ? '<span class="blk">yes</span>' : 'no', esc([f.reason, f.supersedes === undefined ? undefined : `supersedes ${f.supersedes}`].filter(Boolean).join('; ') || '-')]), 'No fix PR'));
+    parts.push(table(['Gate', 'Tag', 'Tests', 'Sonar', 'Merge allowed', 'Merged'], r.gates.map((g) => [esc(g.prRef), esc(g.tag), g.testsPassed ? 'pass' : 'fail', esc(g.sonarGate), g.mergeAllowed ? 'yes' : '<span class="blk">no</span>', g.merged ? 'yes' : 'no']), 'No gate result'));
+    parts.push(`<p><strong>Needs a human:</strong> ${human.length === 0 ? 'nothing' : ''}</p>${human.length === 0 ? '' : `<ul>${human.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>`}</section>`);
+    return parts.join('\n');
+  };
+  const parts: string[] = open.map(slab);
+  if (clear.length > 0) parts.push(fold(count, clear.map(slab)));
+  parts.push('<section><h2>Clock board</h2>');
+  if (open.length > 0 || clear.length === 0) parts.push(clock(open));
+  if (clear.length > 0) parts.push(fold(`Deadlines for ${count}`, [clock(clear)]));
+  parts.push('</section>', ...open.map(detail));
+  if (clear.length > 0) parts.push(fold(`Details for ${count}`, clear.map(detail)));
+  const needing = open.length;
+  const verdict = rows.length === 0 ? 'No advisories tracked' : needing === 0 ? 'Nothing needs a human' : `${needing} ${needing === 1 ? 'advisory needs' : 'advisories need'} a human`;
+  const source = template.split('<style>')[1]!.split('</style>')[0]!;
+  const css = source.replaceAll('\r\n', '\n').replace('{{THEME}}', () => theme(root));
   const hash = createHash('sha256').update(css).digest('base64');
-  return template.replace('{{STYLE_HASH}}', hash).replace('{{GENERATED}}', esc(now.toISOString())).replace('{{BODY}}', () => parts.join('\n'));
+  const stamp = now.toISOString();
+  const js = uiScript(root);
+  return template.replace(source, () => css).replace('{{STYLE_HASH}}', hash)
+    .replace('{{SCRIPT_HASH}}', createHash('sha256').update(js).digest('base64')).replace('{{SCRIPT}}', () => js).replace('{{THEME_BUTTON}}', themeButton).replace('{{FONT_NOTICE}}', fontNotice).replace('{{BRAND}}', () => brand)
+    .replace('{{STAMP}}', () => when(stamp))
+    .replace('{{VERDICT}}', verdict).replace('{{GENERATED}}', () => when(stamp)).replace('{{BODY}}', () => parts.join('\n'));
 }

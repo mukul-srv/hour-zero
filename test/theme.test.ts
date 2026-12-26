@@ -1,0 +1,47 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { expect, it } from 'vitest';
+import { dashboard } from '../src/platform/dashboard.js';
+import { renderHtml } from '../src/report/morning-report.js';
+import { uiScript } from '../src/report/theme.js';
+
+// Runs the head script against a stored value and returns the theme it applies before paint.
+function boot(getItem: () => string | null): string {
+  const root = { dataset: { theme: '' }, classList: { add: () => {} } };
+  runInNewContext(uiScript(), {
+    document: { documentElement: root }, addEventListener: () => {},
+    localStorage: { getItem }, sessionStorage: { getItem: () => null, setItem: () => {} }, location: { pathname: '/' },
+  });
+  return root.dataset.theme;
+}
+
+it('starts light whatever the system prefers and restores only a remembered choice', () => {
+  expect(boot(() => null)).toBe('light');
+  expect(boot(() => 'citrus')).toBe('citrus');
+  expect(boot(() => 'something else')).toBe('light');
+  expect(boot(() => { throw new Error('blocked'); })).toBe('light');
+  expect(readFileSync('src/report/ui.css', 'utf8')).not.toContain('prefers-color-scheme');
+});
+
+const pages = {
+  report: renderHtml([], new Date('2026-12-26T04:00:00Z')),
+  dashboard: dashboard({ generatedAt: '2026-12-26T04:00:00Z', assessments: [] }),
+};
+
+it.each(Object.entries(pages))('hashes the inline script and style of the %s and hides the button without script', (_name, page) => {
+  expect(page).not.toContain('unsafe-inline');
+  for (const tag of ['script', 'style']) {
+    const source = page.split(`<${tag}>`)[1]!.split(`</${tag}>`)[0]!;
+    expect(page).toContain(`${tag}-src 'sha256-${createHash('sha256').update(source).digest('base64')}'`);
+  }
+  expect(page).toMatch(/<button class="theme"[^>]* hidden>/);
+  expect(page).not.toContain('data-theme="');
+});
+
+it('keeps the demo policy free of inline code and loads the theme before the styles', () => {
+  const html = readFileSync('demo/index.html', 'utf8');
+  expect(html).toContain("script-src 'self';");
+  expect(html).not.toMatch(/unsafe-inline|<script>|<style|style=/);
+  expect(html).toContain('<script src="./ui.js"></script>');
+});

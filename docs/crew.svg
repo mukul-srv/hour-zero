@@ -1,6 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="380" viewBox="0 0 960 380" role="img" aria-labelledby="title desc">
   <title id="title">From advisory to Morning Report</title>
   <desc id="desc">For an exposed, supported release, Tirion proposes a fix. Tests, SonarQube and review policy determine whether the verifier merges or holds it. Scribe reports either outcome.</desc>
+  <style>
+    @media (prefers-reduced-motion: no-preference) and (min-width: 640px) {
+      g[stroke="#77ead1"] > path { animation: route 1.2s ease-in-out; }
+      path[stroke="#ffd38b"], g[stroke="#77ead1"] > path:nth-child(2) { animation-delay: 1.4s; }
+      g[stroke="#77ead1"] > path:nth-child(4) { animation-delay: .9s; }
+      @keyframes route { 50% { stroke-width: 6 } }
+    }
+  </style>
   <rect width="960" height="380" rx="18" fill="#101d2c"/>
   <g font-family="Arial, sans-serif" fill="#f5f8fb">
     <text x="36" y="46" font-weight="bold" font-size="24">The path of a supported, exposed release</text>

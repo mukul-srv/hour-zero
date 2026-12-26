@@ -1,6 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="388" viewBox="0 0 1200 388" role="img" aria-labelledby="name subtitle">
   <title id="name">Hour Zero</title>
   <desc id="subtitle">Overnight vulnerability response. A champagne sunrise shines through a watch dial above dark water.</desc>
+  <style>
+    @media (prefers-reduced-motion: no-preference) and (min-width: 640px) {
+      ellipse { animation: dawn 3s ease-out; }
+      circle[r="128"] { animation: rise 3s ease-out; }
+      path[stroke="#ffcc92"] { animation: glint 1.6s ease-in-out 1.2s; }
+      @keyframes dawn { from { opacity: .35 } }
+      @keyframes rise { from { transform: translateY(18px) } }
+      @keyframes glint { 50% { transform: translateX(7px); opacity: 1 } }
+    }
+  </style>
   <defs>
     <clipPath id="frame"><rect width="1200" height="388" rx="22"/></clipPath>
     <linearGradient id="sky" x2="0" y2="1">

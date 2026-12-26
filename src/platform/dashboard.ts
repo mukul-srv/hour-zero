@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { theme } from '../report/theme.js';
+import { brand, fontNotice, theme } from '../report/theme.js';
 import type { Case, Report } from './types.js';
 
 type Entry = Case;
@@ -20,8 +20,21 @@ function status(item: Entry): keyof typeof labels {
   return Object.hasOwn(labels, value) ? value : 'blocked';
 }
 
+// Readable UTC on screen; the exact value stays in datetime and title.
+function when(value: string, extra = ''): string {
+  const at = Date.parse(value);
+  if (!Number.isFinite(at)) return escape(value);
+  const shown = `${new Date(at).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+  return `<time datetime="${escape(value)}" title="${escape(value)}"${extra}>${shown}</time>`;
+}
+
+// The whole value stays in the page, so selecting the clipped text copies all of it.
+function hash(value: string): string {
+  return value.length > 12 ? `<span class="hash" tabindex="0" title="${escape(value)}">${escape(value)}</span>` : escape(value);
+}
+
 function decision({ key, review, proposal }: Entry): string {
-  if (review) return `<p>${labels[review.decision]} by <strong>${escape(review.reviewer)}</strong> · ${escape(review.at)}</p>`;
+  if (review) return `<p>${labels[review.decision]} by <strong>${escape(review.reviewer)}</strong> · ${when(review.at)}</p>`;
   if (proposal.status === 'blocked') return '<p>Resolve the blocker before review.</p>';
   // HTML escaping alone would not protect a command pasted into a shell.
   if (!key || !/^[a-f0-9]{24}$/.test(key)) return '<p>Review key unavailable.</p>';
@@ -38,13 +51,13 @@ function row(item: Entry): string {
     <summary>
       <span class="who"><strong class="big">${escape(item.name).replace(/[/.:]/g, '$&<wbr>')}</strong> ${escape(item.version)}<small>${escape(item.id)}</small></span>
       <span><b>${escape(item.summary)}</b>${escape(item.repo)}<small>${escape(item.ref)}</small></span>
-      <span><span class="state">${labels[state]}</span>${Number.isFinite(due) ? `<time data-due="${due}">${escape(deadline)}</time>` : 'Unknown deadline'}</span>
+      <span><span class="state">${labels[state]}</span>${Number.isFinite(due) ? when(deadline, ` data-due="${due}"`) : 'Unknown deadline'}</span>
       <span class="go">${actions[state]}</span>
     </summary>
     <div class="body">
       <h3>${escape(item.id)} · ${escape(item.ecosystem)}</h3>
-      <dl><dt>Source</dt><dd>${escape(item.path)} · ${escape(item.revision)}</dd>
-      <dt>First seen</dt><dd>${escape(item.firstSeen)}</dd><dt>Deadline</dt><dd>${escape(deadline)}</dd>
+      <dl><dt>Source</dt><dd>${escape(item.path)} · ${hash(item.revision)}</dd>
+      <dt>First seen</dt><dd>${when(item.firstSeen)}</dd><dt>Deadline</dt><dd>${when(deadline)}</dd>
       <dt>Known fixes</dt><dd>${escape(item.fixes.join(', ') || 'None listed')}</dd>
       <dt>Remediation</dt><dd>${proposal.target ? `Target ${escape(proposal.target)} · ` : ''}${escape(proposal.reason)}</dd>
       <dt>Rollback</dt><dd>${escape(proposal.rollback)}</dd></dl>
@@ -56,8 +69,8 @@ function row(item: Entry): string {
 
 // Width is an SVG attribute because the policy blocks style attributes.
 function meter(count: number, total: number, label: string, tone: string): string {
-  return `<div class="meter ${tone}"><svg aria-hidden="true" viewBox="0 0 100 1" preserveAspectRatio="none"><rect width="${total ? count / total * 100 : 0}" height="1"/></svg>
-    <span><b class="big">${count}</b> ${label}</span></div>`;
+  return `<div class="meter ${tone}"><span><b class="big">${count}</b> ${label}</span>
+    <svg aria-hidden="true" viewBox="0 0 100 1" preserveAspectRatio="none"><rect width="${total ? count / total * 100 : 0}" height="1"/></svg></div>`;
 }
 
 export function dashboard({ assessments, generatedAt, scope }: Report): string {
@@ -69,22 +82,23 @@ export function dashboard({ assessments, generatedAt, scope }: Report): string {
   });
   const pending = entries.filter(item => status(item) === 'review').length;
   const blocked = entries.filter(item => status(item) === 'blocked').length;
-  const waiting = pending + blocked;
+  const found = (n: number) => `${n} ${n === 1 ? 'finding' : 'findings'}`;
+  // Only pending findings can be reviewed; blocked ones are named as blocked.
+  const waiting = pending && blocked ? `${pending} to review, ${blocked} blocked`
+    : pending ? `${found(pending)} to review`
+    : blocked ? `${found(blocked)} blocked` : '';
   const verdict = !assessments.length ? 'Coverage unknown'
-    : waiting ? `${waiting} ${waiting === 1 ? 'finding needs' : 'findings need'} you`
-    : entries.length ? 'All findings reviewed'
-    : warnings.length ? 'Coverage unknown' : 'No findings';
+    : waiting || (warnings.length ? 'Coverage unknown' : entries.length ? 'All findings reviewed' : 'No findings');
   const css = theme() + styles;
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
+<html lang="en">${fontNotice}<head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${cspHash(script)}; style-src ${cspHash(css)}; font-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hour Zero · Security dashboard</title><style>${css}</style></head>
 <body><header>
-  <div class="top"><span class="brand big"><svg aria-hidden="true" width="42" height="32" viewBox="0 0 42 32" fill="none" stroke="currentColor" stroke-width="3">
-    <path d="M2 22h38M8 27h26M15 31h12M10 22a11 11 0 0 1 22 0M21 1v6M7 7l4 4m24-4-4 4"/></svg>Hour Zero</span>
-    <span>${escape(scope ?? 'Snapshot')} · ${escape(generatedAt)}</span></div>
-  <div class="say"><p>Security briefing</p><h1>${verdict}</h1></div>
+  <div class="top">${brand}
+    <span>${escape(scope ?? 'Snapshot')} · ${when(generatedAt)}</span></div>
+  <div class="say"><p>Security briefing</p><h1>${verdict}</h1>${waiting && warnings.length ? '<p class="gap">Coverage is also unknown. See the inventory warnings below.</p>' : ''}</div>
 </header>
 <main>
   <section class="totals" aria-label="Totals">
@@ -97,6 +111,7 @@ export function dashboard({ assessments, generatedAt, scope }: Report): string {
   </div>
   ${warnings.length ? `<aside><strong>Coverage unknown · Inventory warnings</strong><ul>${warnings.join('')}</ul></aside>` : ''}
   <p role="status" id="count">${entries.length} findings</p>
+  <div class="columns" aria-hidden="true"${entries.length ? '' : ' hidden'}><span>Component</span><span>Finding and repository</span><span>Status and deadline</span><span>Action</span></div>
   ${entries.map(row).join('')}
   <p id="empty" ${entries.length ? 'hidden' : ''}>${assessments.length ? 'No findings match this view.' : 'No assessments. Coverage unknown.'}</p>
   <footer>Decisions record human intent only. They never merge changes. Deadlines use your device clock.</footer>
@@ -116,6 +131,7 @@ function filter() {
   const warnings = document.querySelector('aside');
   if (warnings) warnings.hidden = !warnings.querySelector('li:not([hidden])');
   document.querySelector('#empty').hidden = shown !== 0;
+  document.querySelector('.columns').hidden = shown === 0;
   document.querySelector('#count').textContent = shown + (shown === 1 ? ' finding' : ' findings');
 }
 repo.onchange = state.onchange = filter;
@@ -134,13 +150,12 @@ setInterval(clock, 15000);`;
 
 const styles = `
 [hidden] { display:none!important }
-.brand { display:flex; align-items:center; gap:10px; font-size:38px }
 .totals p { display:flex; flex-wrap:wrap; gap:8px 40px; align-items:baseline; margin:0; padding:16px 32px; border-bottom:4px solid var(--text); font-weight:800 }
 .totals b { font-size:56px; margin-right:6px }
-.meter { position:relative; display:flex; align-items:center; min-height:104px; padding:12px 32px; border-bottom:4px solid var(--text) }
-.meter svg { position:absolute; inset:0; width:100%; height:100% }
-.meter rect { fill:var(--f) }
-.meter > span { position:relative; display:flex; align-items:center; gap:14px; padding:4px 16px; background:var(--bg); border:3px solid var(--text); font-weight:800 }
+.meter { padding:14px 32px 18px; border-bottom:4px solid var(--text) }
+.meter svg { display:block; width:100%; height:40px; margin-top:8px; border:3px solid var(--text) }
+.meter rect { fill:var(--f); stroke:var(--text); stroke-width:3px; vector-effect:non-scaling-stroke }
+.meter > span { display:flex; align-items:center; gap:14px; font-weight:800 }
 .meter b { font-size:56px }
 .bar { display:flex; flex-wrap:wrap; align-items:end; gap:16px; padding:28px 32px; border-bottom:4px solid var(--text) }
 h2 { font-size:clamp(48px,6vw,72px); margin-right:auto }
@@ -151,16 +166,18 @@ ul { margin:6px 0 0; padding-left:20px }
 #count { margin:0; padding:10px 32px; border-bottom:4px solid var(--text); font-weight:800 }
 details { border-bottom:4px solid var(--text) }
 [data-status=review] { --f:var(--wait) } [data-status=blocked] { --f:var(--blk) } [data-status=approved] { --f:var(--ok) } [data-status=rejected] { --f:var(--bad) }
-summary { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1.3fr) minmax(0,.7fr) 180px; gap:24px; align-items:center; min-height:148px; padding:18px 32px; background:var(--f); color:var(--ink); cursor:pointer; list-style:none; transition:padding .18s }
+summary { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1.3fr) minmax(0,.7fr) 180px; gap:24px; align-items:center; min-height:148px; padding:18px 32px; background:var(--f); color:var(--ink); cursor:pointer; list-style:none }
 summary::-webkit-details-marker { display:none }
 summary:focus-visible { outline-color:var(--ink); outline-offset:-8px }
-@media (hover:hover) { summary:hover { padding-left:48px } }
+@media (hover:hover) { summary:hover { box-shadow:inset 8px 0 0 var(--ink) } }
+.columns { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1.3fr) minmax(0,.7fr) 180px; gap:24px; padding:10px 32px; border-bottom:4px solid var(--text); font-weight:800 }
+.hash { display:inline-block; max-width:14ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:bottom; user-select:all }
+.hash:focus { max-width:100%; white-space:normal }
 .who strong { display:block; font-size:clamp(38px,4.4vw,68px); margin-bottom:6px }
 summary b { display:block; font-size:24px; font-weight:800; line-height:1.15; margin-bottom:6px }
 small { display:block; font-size:15px; margin-top:2px }
 .state { display:block; font-size:22px; font-weight:800 }
 time { display:inline-block; font-variant-numeric:tabular-nums; font-weight:600 }
-.late { padding:2px 8px; background:var(--ink); color:#fff }
 .go { display:flex; align-items:center; justify-content:center; min-height:56px; padding:6px 16px; background:var(--ink); color:#fff; font-weight:800; text-align:center }
 .go::after { content:'+'; margin-left:8px }
 [open] .go::after { content:'−' }
@@ -175,6 +192,7 @@ code { display:block; margin:8px 0; padding:14px; background:#121212; color:#fff
 #empty { margin:0; padding:48px 32px; border-bottom:4px solid var(--text); background:repeating-linear-gradient(120deg,var(--wait) 0 18px,#ffe98a 18px 36px); color:#121212; font-size:26px; font-weight:800 }
 footer { padding:24px 32px 48px }
 @media (max-width:900px) {
+  .columns { display:none }
   summary { grid-template-columns:minmax(0,1fr); gap:12px; padding:22px 20px }
   .totals p,.meter,.bar,aside,#count,.body,footer,#empty { padding-inline:20px }
   .bar h2 { width:100% }

@@ -15,10 +15,10 @@ const headline = (page: string) => /<h1>(.*?)<\/h1>/.exec(page)![1];
 it('counts an overdue deadline as needing a human, once', () => {
   const unlisted = renderHtml([row('A', { deadlines: late })], now);
   expect(headline(unlisted)).toBe('1 advisory needs a human');
-  expect(unlisted).toContain('1 item needs a human');
+  expect(unlisted).toContain('Review 1 item');
   const listed = renderHtml([row('A', { deadlines: late, human: ['Patch is overdue; a human decides what to file'] })], now);
   expect(headline(listed)).toBe('1 advisory needs a human');
-  expect(listed).toContain('1 item needs a human');
+  expect(listed).toContain('Review 1 item');
 });
 
 it('fills the gauge of a window with no length only once it is reached', () => {
@@ -42,4 +42,18 @@ it('says so instead of showing a bare table header, under the shared header', ()
   expect(page).not.toContain('<th>Fix PR</th>');
   expect(page).toContain('Hour Zero</span><span>Morning Report');
   expect(page).toContain('SIL Open Font License');
+});
+
+it.each([
+  [-0.1, '<span class="late">0.1 h overdue</span>'],
+  [0, '<span class="soon">0 h, due soon</span>'],
+  [23.9, '<span class="soon">23.9 h, due soon</span>'],
+  [24, '<span>24</span>'],
+])('words a deadline with %s hours left', (hoursLeft, text) => {
+  expect(renderHtml([row('A', { deadlines: [{ label: 'Patch', dueAt: now.toISOString(), hoursLeft }] })], now)).toContain(text);
+});
+
+it('names the advisory in each fold', () => {
+  const page = renderHtml([row('CVE-1', { deadlines: [{ label: 'Patch', dueAt: now.toISOString(), hoursLeft: 30 }] })], now);
+  expect(page).toMatch(/<summary>More<span class="sr"> about [^<]*CVE-1/);
 });

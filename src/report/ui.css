@@ -66,11 +66,12 @@ a:not(.slab):active { text-decoration-thickness:3px }
 @keyframes wipe { from { clip-path:inset(0 0 100% 0) } to { clip-path:inset(0) } }
 
 @media (max-width:700px) {
-  .top { gap:12px; padding-inline:20px; font-size:13px }
+  html { scroll-padding-top:120px }
+  .top { flex-wrap:wrap; gap:6px 12px; padding-inline:20px; font-size:14px }
+  .top > span:not(.brand) { order:1; flex-basis:100%; text-align:left }
   .top .brand { font-size:30px; gap:8px }
   .top .brand svg { width:32px; height:24px }
-  button.theme { padding:0 }
-  .theme span { display:none }
+  button.theme { padding:0 10px }
 }
 @media print {
   *, *::before, *::after { animation:none!important; transition:none!important }

@@ -37,14 +37,27 @@
     const show = () => button.setAttribute('aria-pressed', String(root.dataset.theme === 'citrus'));
     show();
     button.hidden = false;
-    button.addEventListener('click', () => {
-      const next = root.dataset.theme === 'citrus' ? 'light' : 'citrus';
-      const apply = () => { root.dataset.theme = next; show(); };
-      try { localStorage.setItem('hz-theme', next); } catch { /* not remembered */ }
+    let turns = 0;
+    const toggle = () => {
+      // The choice is kept here: the page only changes inside the transition callback.
+      theme = theme === 'citrus' ? 'light' : 'citrus';
+      const apply = () => { root.dataset.theme = theme; show(); };
+      try { localStorage.setItem('hz-theme', theme); } catch { /* not remembered */ }
       if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return apply();
       root.classList.add('wiping');
-      const done = () => root.classList.remove('wiping');
-      document.startViewTransition(apply).finished.then(done, done);
+      const turn = ++turns;
+      const done = () => { if (turn === turns) root.classList.remove('wiping'); };
+      const transition = document.startViewTransition(apply);
+      // A newer transition skips this one, which rejects ready.
+      transition.ready?.catch(() => {});
+      transition.finished.then(done, done);
+    };
+    button.addEventListener('click', toggle);
+    // While a transition runs the browser sends clicks to the root, not to the button.
+    root.addEventListener('click', (event) => {
+      if (event.target !== root) return;
+      const { left, right, top, bottom } = button.getBoundingClientRect();
+      if (event.clientX >= left && event.clientX <= right && event.clientY >= top && event.clientY <= bottom) toggle();
     });
   });
 })();

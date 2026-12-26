@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { brand, fontNotice, theme } from '../report/theme.js';
+import { brand, escape, fontNotice, theme, themeButton, uiScript, when } from '../report/theme.js';
 import type { Case, Report } from './types.js';
 
 type Entry = Case;
@@ -8,24 +8,11 @@ function cspHash(source: string): string {
   return `'sha256-${createHash('sha256').update(source).digest('base64')}'`;
 }
 
-function escape(value: string): string {
-  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
-}
-
 const labels = { review: 'Awaiting review', blocked: 'Blocked', approved: 'Approved', rejected: 'Rejected' };
 const actions = { review: 'Review', blocked: 'See blocker', approved: 'Details', rejected: 'Details' };
 function status(item: Entry): keyof typeof labels {
   const value = item.review?.decision ?? item.proposal.status;
   return Object.hasOwn(labels, value) ? value : 'blocked';
-}
-
-// Readable UTC on screen; the exact value stays in datetime and title.
-function when(value: string, extra = ''): string {
-  const at = Date.parse(value);
-  if (!Number.isFinite(at)) return escape(value);
-  const shown = `${new Date(at).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
-  return `<time datetime="${escape(value)}" title="${escape(value)}"${extra}>${shown}</time>`;
 }
 
 // The whole value stays in the page, so selecting the clipped text copies all of it.
@@ -90,16 +77,15 @@ export function dashboard({ assessments, generatedAt, scope }: Report): string {
   const verdict = !assessments.length ? 'Coverage unknown'
     : waiting || (warnings.length ? 'Coverage unknown' : entries.length ? 'All findings reviewed' : 'No findings');
   const css = theme() + styles;
+  const js = uiScript() + script;
   return `<!doctype html>
 <html lang="en">${fontNotice}<head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${cspHash(script)}; style-src ${cspHash(css)}; font-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${cspHash(js)}; style-src ${cspHash(css)}; font-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hour Zero · Security dashboard</title><style>${css}</style></head>
-<body><header>
-  <div class="top">${brand}
-    <span>${escape(scope ?? 'Snapshot')} · ${when(generatedAt)}</span></div>
+<title>Hour Zero · Security dashboard</title><script>${js}</script><style>${css}</style></head>
+<body><header class="top">${brand}
+    <span>${escape(scope ?? 'Snapshot')} · ${when(generatedAt)}</span>${themeButton}</header>
   <div class="say"><p>Security briefing</p><h1>${verdict}</h1>${waiting && warnings.length ? '<p class="gap">Coverage is also unknown. See the inventory warnings below.</p>' : ''}</div>
-</header>
 <main>
   <section class="totals" aria-label="Totals">
     <p><span><b class="big">${repos.length}</b> Repositories</span><span><b class="big">${entries.length}</b> Findings</span></p>
@@ -115,10 +101,11 @@ export function dashboard({ assessments, generatedAt, scope }: Report): string {
   ${entries.map(row).join('')}
   <p id="empty" ${entries.length ? 'hidden' : ''}>${assessments.length ? 'No findings match this view.' : 'No assessments. Coverage unknown.'}</p>
   <footer>Decisions record human intent only. They never merge changes. Deadlines use your device clock.</footer>
-</main><script>${script}</script></body></html>`;
+</main></body></html>`;
 }
 
 const script = `
+addEventListener('DOMContentLoaded', () => {
 const repo = document.querySelector('#repo');
 const state = document.querySelector('#status');
 function filter() {
@@ -134,7 +121,17 @@ function filter() {
   document.querySelector('.columns').hidden = shown === 0;
   document.querySelector('#count').textContent = shown + (shown === 1 ? ' finding' : ' findings');
 }
-repo.onchange = state.onchange = filter;
+// Rows are named only while filtering, so the theme wipe stays one piece.
+function change() {
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return filter();
+  const rows = document.querySelectorAll('details[data-repo]');
+  const named = rows.length > 40 ? [] : [document.querySelector('.top'), ...rows];
+  named.forEach((element, index) => { element.style.viewTransitionName = 'v' + index; });
+  document.startViewTransition(filter).finished.finally(() => {
+    for (const element of named) element.style.viewTransitionName = '';
+  });
+}
+repo.onchange = state.onchange = change;
 filter();
 function clock() {
   const now = Date.now();
@@ -146,10 +143,10 @@ function clock() {
   }
 }
 clock();
-setInterval(clock, 15000);`;
+setInterval(clock, 15000);
+});`;
 
 const styles = `
-[hidden] { display:none!important }
 .totals p { display:flex; flex-wrap:wrap; gap:8px 40px; align-items:baseline; margin:0; padding:16px 32px; border-bottom:4px solid var(--text); font-weight:800 }
 .totals b { font-size:56px; margin-right:6px }
 .meter { padding:14px 32px 18px; border-bottom:4px solid var(--text) }
@@ -169,7 +166,6 @@ details { border-bottom:4px solid var(--text) }
 summary { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1.3fr) minmax(0,.7fr) 180px; gap:24px; align-items:center; min-height:148px; padding:18px 32px; background:var(--f); color:var(--ink); cursor:pointer; list-style:none }
 summary::-webkit-details-marker { display:none }
 summary:focus-visible { outline-color:var(--ink); outline-offset:-8px }
-@media (hover:hover) { summary:hover { box-shadow:inset 8px 0 0 var(--ink) } }
 .columns { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1.3fr) minmax(0,.7fr) 180px; gap:24px; padding:10px 32px; border-bottom:4px solid var(--text); font-weight:800 }
 .hash { display:inline-block; max-width:14ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:bottom; user-select:all }
 .hash:focus { max-width:100%; white-space:normal }
@@ -188,6 +184,7 @@ p { margin:8px 0 16px }
 dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:10px 24px; align-items:baseline }
 dt { font-weight:800 }
 dd { margin:0 }
+.body p, li, dd { max-width:78ch }
 code { display:block; margin:8px 0; padding:14px; background:#121212; color:#fff; border:2px solid var(--text); white-space:pre-wrap; font:15px/1.6 Consolas,monospace; user-select:all }
 #empty { margin:0; padding:48px 32px; border-bottom:4px solid var(--text); background:repeating-linear-gradient(120deg,var(--wait) 0 18px,#ffe98a 18px 36px); color:#121212; font-size:26px; font-weight:800 }
 footer { padding:24px 32px 48px }

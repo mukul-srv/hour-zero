@@ -15,10 +15,10 @@ const headline = (page: string) => /<h1>(.*?)<\/h1>/.exec(page)![1];
 it('counts an overdue deadline as needing a human, once', () => {
   const unlisted = renderHtml([row('A', { deadlines: late })], now);
   expect(headline(unlisted)).toBe('1 advisory needs a human');
-  expect(unlisted).toContain('1 item needs a human');
+  expect(unlisted).toContain('Review 1 item');
   const listed = renderHtml([row('A', { deadlines: late, human: ['Patch is overdue; a human decides what to file'] })], now);
   expect(headline(listed)).toBe('1 advisory needs a human');
-  expect(listed).toContain('1 item needs a human');
+  expect(listed).toContain('Review 1 item');
 });
 
 it('fills the gauge of a window with no length only once it is reached', () => {

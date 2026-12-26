@@ -114,8 +114,18 @@ export function renderMarkdown(rows: readonly AdvisoryRow[], now: Date): string 
 
 export function renderHtml(rows: readonly AdvisoryRow[], now: Date, root: string = ROOT): string {
   const template = readFileSync(resolve(root, 'src/report/template.html'), 'utf8');
-  const table = (head: string[], body: string[][], none: string): string =>
-    body.length === 0 ? `<p>${none}</p>` : `<table><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr>${body.map((r) => `<tr>${r.map((c, i) => `<td data-h="${esc(head[i] ?? '')}">${c}</td>`).join('')}</tr>`).join('')}</table>`;
+  // Columns in `folded` show as cells on wide screens and in print, and inside a fold on narrow screens.
+  const table = (head: string[], body: string[][], none: string, folded: number[]): string => {
+    const row = (r: string[]): string => {
+      const shown = r.map((c, i) => `<td${folded.includes(i) ? ' class="extra"' : ''} data-h="${esc(head[i] ?? '')}">${c}</td>`).join('');
+      const hidden = folded.map((i) => `<dt>${esc(head[i] ?? '')}</dt><dd>${r[i] ?? ''}</dd>`).join('');
+      return `<tr>${shown}<td class="more"><details><summary>More</summary><dl>${hidden}</dl></details></td></tr>`;
+    };
+    return body.length === 0 ? `<p>${none}</p>` : `<table><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr>${body.map(row).join('')}</table>`;
+  };
+  // Urgency is worded and boxed, so it does not rest on colour.
+  const left = (hours: number): string =>
+    hours < 0 ? `<span class="late">${-hours} h overdue</span>` : hours < 24 ? `<span class="soon">${hours} h, due soon</span>` : `<span>${hours}</span>`;
   const gauge = (from: string, due: string): string => {
     const span = Date.parse(due) - Date.parse(from);
     // A window with no length is either reached or not.
@@ -135,16 +145,16 @@ export function renderHtml(rows: readonly AdvisoryRow[], now: Date, root: string
   const count = `${clear.length} clear ${clear.length === 1 ? 'advisory' : 'advisories'}`;
   const fold = (title: string, inner: string[]): string => `<details class="fold"><summary>${title}</summary>${inner.join('\n')}</details>`;
   const slab = ({ r, human, late, tone, anchor }: Item): string => {
-    const action = human.length === 0 ? 'Nothing needs a human' : `${human.length} ${human.length === 1 ? 'item needs' : 'items need'} a human`;
+    const action = human.length === 0 ? 'View details' : `Review ${human.length} ${human.length === 1 ? 'item' : 'items'}`;
     return `<a class="slab ${tone}" href="#${anchor}"><span class="big">${esc(r.advisoryId)}</span><span><b>${esc(r.package)}</b>${esc(r.summary)}${late > 0 ? `<br><span class="late">${late} overdue</span>` : ''}</span><span class="go">${action}</span></a>`;
   };
-  const clock = (list: Item[]): string => table(['Advisory', 'Awareness', 'Deadline', 'Due', 'Hours left'], list.flatMap(({ r }) => r.deadlines.map((d) => [esc(r.advisoryId), when(r.awarenessAt), esc(d.label), when(d.dueAt), `<span${d.hoursLeft < 0 ? ' class="late"' : ''}>${d.hoursLeft}</span>${gauge(r.awarenessAt, d.dueAt)}`])), 'No deadlines');
+  const clock = (list: Item[]): string => table(['Advisory', 'Awareness', 'Deadline', 'Due', 'Hours left'], list.flatMap(({ r }) => r.deadlines.map((d) => [esc(r.advisoryId), when(r.awarenessAt), esc(d.label), when(d.dueAt), `${left(d.hoursLeft)}${gauge(r.awarenessAt, d.dueAt)}`])), 'No deadlines', [1]);
   const detail = ({ r, human, anchor }: Item): string => {
     const parts = [`<section id="${anchor}"><h2>${esc(r.advisoryId)} (${esc(r.package)})</h2><p>${esc(r.summary)}</p><p>Awareness: ${when(r.awarenessAt)}</p>`];
-    parts.push(table(['Release', 'Exposure', 'Role', 'Resolved', 'Support'], r.exposure.map((x) => [esc(x.tag), esc(x.status), esc(x.role ?? '-'), esc(x.resolvedVersion ?? '-'), esc(x.support ?? '-')]), 'No exposure recorded'));
-    if (r.coverage.length > 0) parts.push(table(COVERAGE_HEAD, r.coverage.map((c) => cells(c).map(esc)), ''), `<p>${esc(COVERAGE_NOTE)}</p>`);
-    parts.push(table(['Fix PR', 'Tag', 'Needs human', 'Note'], r.fixes.map((f) => [esc(f.prUrl ?? '-'), esc(f.tag), f.needsHuman ? '<span class="blk">yes</span>' : 'no', esc([f.reason, f.supersedes === undefined ? undefined : `supersedes ${f.supersedes}`].filter(Boolean).join('; ') || '-')]), 'No fix PR'));
-    parts.push(table(['Gate', 'Tag', 'Tests', 'Sonar', 'Merge allowed', 'Merged'], r.gates.map((g) => [esc(g.prRef), esc(g.tag), g.testsPassed ? 'pass' : 'fail', esc(g.sonarGate), g.mergeAllowed ? 'yes' : '<span class="blk">no</span>', g.merged ? 'yes' : 'no']), 'No gate result'));
+    parts.push(table(['Release', 'Exposure', 'Role', 'Resolved', 'Support'], r.exposure.map((x) => [esc(x.tag), esc(x.status), esc(x.role ?? '-'), esc(x.resolvedVersion ?? '-'), esc(x.support ?? '-')]), 'No exposure recorded', [2, 3, 4]));
+    if (r.coverage.length > 0) parts.push(table(COVERAGE_HEAD, r.coverage.map((c) => cells(c).map(esc)), '', [1, 3]), `<p>${esc(COVERAGE_NOTE)}</p>`);
+    parts.push(table(['Fix PR', 'Tag', 'Needs human', 'Note'], r.fixes.map((f) => [esc(f.prUrl ?? '-'), esc(f.tag), f.needsHuman ? '<span class="blk">yes</span>' : 'no', esc([f.reason, f.supersedes === undefined ? undefined : `supersedes ${f.supersedes}`].filter(Boolean).join('; ') || '-')]), 'No fix PR', [3]));
+    parts.push(table(['Gate', 'Tag', 'Tests', 'Sonar', 'Merge allowed', 'Merged'], r.gates.map((g) => [esc(g.prRef), esc(g.tag), g.testsPassed ? 'pass' : 'fail', esc(g.sonarGate), g.mergeAllowed ? 'yes' : '<span class="blk">no</span>', g.merged ? 'yes' : 'no']), 'No gate result', [2, 3, 5]));
     parts.push(`<p><strong>Needs a human:</strong> ${human.length === 0 ? 'nothing' : ''}</p>${human.length === 0 ? '' : `<ul>${human.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>`}</section>`);
     return parts.join('\n');
   };

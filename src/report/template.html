@@ -33,7 +33,11 @@ section p, li { max-width:78ch }
 td { font-variant-numeric:tabular-nums }
 .gauge { display:block; width:100%; max-width:200px; height:14px; margin-top:6px; border:2px solid var(--text) }
 .gauge rect { fill:var(--text) }
-@media (max-width:700px) {
+.soon { display:inline-block; padding:0 6px; border:3px solid var(--text); font-weight:800 }
+tr:has(.late, .soon) > td:first-child { box-shadow:inset 8px 0 var(--text); padding-left:20px }
+.late, .soon { font-size:18px; font-weight:800 }
+.more { display:none }
+@media screen and (max-width:700px) {
   .slab { grid-template-columns:minmax(0,1fr); gap:12px; padding:20px }
   section,.note { padding-inline:20px }
   time { white-space:nowrap }
@@ -41,9 +45,21 @@ td { font-variant-numeric:tabular-nums }
   tr:first-child { display:none }
   tr { border-bottom:4px solid var(--text) }
   tr:last-child { border:0 }
-  td { border:0; padding:8px 12px }
+  td { border:0; padding:3px 12px }
+  tr { padding-block:8px }
+  .extra { display:none }
+  .more { display:block }
+  .more::before { content:none }
+  .more summary { display:flex; align-items:center; min-height:44px; font-weight:800; cursor:pointer }
+  .more dl { margin:0 }
+  .more dt { margin-top:6px; font-size:14px; font-weight:800 }
+  .more dd { margin:0 }
   .fold > summary { padding-inline:20px }
   td::before { content:attr(data-h); display:inline-block; min-width:8.5em; margin-right:8px; font-size:14px; font-weight:800 }
+}
+@media print {
+  th, .late, .go { background:none; color:#121212 }
+  .late, .go { border:2px solid #121212 }
 }
 </style>
 </head>

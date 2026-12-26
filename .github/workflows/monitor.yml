@@ -61,7 +61,7 @@ jobs:
           METRICS: ${{ needs.monitor.outputs.metrics }}
         run: |
           mkdir -p "$RUNNER_TEMP/site/fonts"
-          for file in index.html style.css app.js fonts/sofia.woff2 fonts/sofia-x.woff2 \
+          for file in index.html style.css app.js ui.css ui.js fonts/sofia.woff2 fonts/sofia-x.woff2 \
             fonts/LICENSE-sofia-sans.txt fonts/LICENSE-sofia-sans-extra-condensed.txt; do
             test -f "demo/$file" && test ! -L "demo/$file" || exit 1
             cp "demo/$file" "$RUNNER_TEMP/site/$file"

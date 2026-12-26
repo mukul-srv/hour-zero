@@ -99,7 +99,8 @@ it('keeps repository text, warnings and patch content inert and excludes shell m
   expect(page).not.toContain('npm run platform');
 });
 
-it('keeps the demo fonts identical to the ones the reports embed', () => {
+it('keeps the demo styles, script and fonts identical to the ones the reports use', () => {
+  for (const file of ['ui.css', 'ui.js']) expect(readFileSync(`demo/${file}`, 'utf8')).toBe(readFileSync(`src/report/${file}`, 'utf8'));
   for (const file of readdirSync('src/report/fonts')) {
     expect(readFileSync(`demo/fonts/${file}`).equals(readFileSync(`src/report/fonts/${file}`))).toBe(true);
   }

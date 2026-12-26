@@ -1,15 +1,11 @@
 @font-face { font-family:Sofia; font-weight:1 1000; src:url('./fonts/sofia.woff2') format('woff2') }
 @font-face { font-family:SofiaX; font-weight:900; src:url('./fonts/sofia-x.woff2') format('woff2') }
-:root { color-scheme:light dark; --ink:#121212; --bg:#FFF3E0; --text:#141414; --bad:#FF6A45; --blk:#FF9FDC; --ok:#B9F24D; --act:#8AA6FF; --wait:#FFD935; }
-@media (prefers-color-scheme:dark) { :root { --bg:#141414; --text:#F4FF8A; --bad:#FF7B4A; --blk:#FFB3D1; --ok:#5FE0A0; --act:#9AB4FF; --wait:#FFB52E; } }
 * { box-sizing:border-box }
 body { margin:0; background:var(--bg); color:var(--text); font:500 18px/1.4 Sofia,system-ui,sans-serif; font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
 p,h1,h2,h3 { margin:0 }
 h1,h2,.brand,#queue strong { font-family:SofiaX,'Roboto Condensed','Arial Narrow',sans-serif; font-weight:900; line-height:.85 }
-[hidden] { display:none!important }
 .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
 :focus-visible { outline:3px solid var(--text); outline-offset:3px }
-.top { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 24px; min-height:64px; padding:10px 32px; border-bottom:4px solid var(--text); font-weight:700 }
 .brand { display:flex; align-items:center; gap:10px; font-size:38px }
 .say { padding:30px 32px; border-bottom:4px solid var(--text) }
 h1 { font-size:clamp(60px,11vw,168px); line-height:.82; text-wrap:balance; margin-bottom:18px }
@@ -21,19 +17,20 @@ main > section { border-right:4px solid var(--text) }
 .bar,.actions,#channels { display:flex; flex-wrap:wrap; align-items:center; gap:12px }
 .bar { justify-content:space-between }
 button { min-height:48px; padding:8px 20px; border:4px solid var(--text); border-radius:0; background:var(--bg); color:var(--text); font:800 18px Sofia,system-ui,sans-serif; cursor:pointer }
-button:enabled:hover,#channels [aria-pressed=true] { background:var(--text); color:var(--bg) }
+#channels [aria-pressed=true] { background:var(--text); color:#fff }
+@media (hover:hover) { button:enabled:hover { background:var(--text); color:#fff } }
 button:disabled { cursor:not-allowed; border-style:dashed }
 section > .bar,#counts { padding:16px 24px }
 #counts { padding-top:0; font-weight:700 }
 #queue { border-top:4px solid var(--text) }
-#queue button { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 16px; width:100%; min-height:128px; align-content:center; padding:18px 24px; border:0; border-bottom:4px solid var(--text); background:var(--wait); color:var(--ink); text-align:left; font-weight:700; transition:padding .18s }
+#queue button { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 16px; width:100%; min-height:128px; align-content:center; padding:18px 24px; border:0; border-bottom:4px solid var(--text); background:var(--wait); color:var(--ink); text-align:left; font-weight:700 }
 #queue button:last-child { border-bottom:0 }
 #queue button[data-status=Blocked] { background:var(--blk) }
 #queue button[data-status=Approved] { background:var(--ok) }
 #queue button[data-status=Rejected] { background:var(--bad) }
 #queue button[aria-pressed=true] { box-shadow:inset 16px 0 0 var(--ink); padding-left:40px }
 #queue button:focus-visible { outline-color:var(--ink); outline-offset:-8px }
-@media (hover:hover) { #queue button:hover { padding-left:40px } }
+@media (hover:hover) { #queue button:enabled:hover { background:var(--wait); color:var(--ink) } #queue button[data-status=Blocked]:enabled:hover { background:var(--blk) } #queue button[data-status=Approved]:enabled:hover { background:var(--ok) } #queue button[data-status=Rejected]:enabled:hover { background:var(--bad) } }
 #queue strong { grid-column:1/-1; font-size:clamp(34px,3.6vw,52px) }
 #queue span:last-child { font-weight:800 }
 article { padding:24px 32px 32px }
@@ -42,12 +39,12 @@ article { padding:24px 32px 32px }
 .change { margin-bottom:28px; padding:22px 24px; background:var(--act); color:var(--ink) }
 .change button { border-color:var(--ink); background:none; color:var(--ink) }
 .change #approve:enabled { background:var(--ink); color:#fff }
-.change button:enabled:hover { background:#fff; color:var(--ink) }
-.change #approve:enabled:hover { background:#fff; color:var(--ink) }
+@media (hover:hover) { .change button:enabled:hover,.change #approve:enabled:hover { background:#fff; color:var(--ink) } }
 .change :focus-visible { outline-color:var(--ink) }
 .actions { margin-top:18px }
 #state { margin-left:auto; padding:4px 12px; background:var(--ink); color:#fff; font-weight:800 }
 #timeline { margin:12px 0 28px; padding:0; list-style:none; border-top:4px solid var(--text) }
+#preview,#reason,#source { max-width:70ch }
 #timeline li { padding:10px 0; border-bottom:2px solid var(--text) }
 #preview { margin-top:14px; padding:14px 18px; border:4px solid var(--text); font-weight:700 }
 footer { padding:30px 32px; background:var(--ok); color:var(--ink); border-bottom:4px solid var(--text) }
@@ -58,9 +55,12 @@ a:focus-visible { outline-color:var(--ink) }
 @media (max-width:54rem) {
   main { grid-template-columns:minmax(0,1fr) }
   main > section { border-right:0; border-bottom:4px solid var(--text) }
-  .top,.say,article,footer,noscript { padding-inline:20px }
+  .say,article,footer,noscript { padding-inline:20px }
   section > .bar,#counts,#queue button { padding-inline:20px }
   #queue button[aria-pressed=true] { padding-left:36px }
   #state { margin-left:0 }
 }
 @media (prefers-reduced-motion:reduce) { * { transition:none!important } }
+/* Hold the first paint for the rendered queue so nothing jumps; give up after a second if the script fails. */
+@media (scripting:enabled) { body:has(> main[hidden]) { animation:hold 1s step-end } }
+@keyframes hold { from { visibility:hidden } }

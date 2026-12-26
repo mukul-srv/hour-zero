@@ -52,6 +52,13 @@ function text(tag, value) {
   return node;
 }
 
+// Confirms a change; the new content is already in place.
+function flash(element) {
+  if (element.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    element.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'cubic-bezier(.2,.7,.2,1)' });
+  }
+}
+
 function preview() {
   const action = { 'Awaiting review': 'Review proposed fix', Blocked: 'Investigate blocked fix' };
   const state = status(current);
@@ -103,6 +110,7 @@ for (const item of incidents) {
   button.onclick = () => {
     current = item;
     render();
+    flash(document.querySelector('article'));
   };
   byId('queue').append(button);
 }
@@ -111,6 +119,7 @@ function decide(value) {
   if (status(current) !== 'Awaiting review') return;
   decisions.set(current, value);
   render();
+  flash(byId('state'));
   byId('state').focus();
 }
 
@@ -128,6 +137,7 @@ for (const button of channels) {
     channel = button.textContent;
     for (const option of channels) option.setAttribute('aria-pressed', String(button === option));
     preview();
+    flash(byId('preview'));
   };
 }
 render();

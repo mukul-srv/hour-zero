@@ -107,6 +107,20 @@ describe('liveItems', () => {
     expect(() => describeScan(scan)).toThrow(/No result/);
   });
 
+  it('bounds concurrent requests without reordering deliveries', async () => {
+    const ids = Array.from({ length: 12 }, (_, i) => `CVE-${i}`);
+    let active = 0;
+    let peak = 0;
+    feed(ids, async () => {
+      peak = Math.max(peak, ++active);
+      await new Promise(resolve => setTimeout(resolve, active === 1 ? 10 : 1));
+      active--;
+      return answer({ id: 'x', affected: [npm('a', '1.0.0')] });
+    });
+    expect((await liveItems()).items.map(item => item.canonicalId)).toEqual(ids);
+    expect(peak).toBe(4);
+  });
+
   it('stops after repeated failures', async () => {
     feed(['1', '2', '3', '4', '5', '6'], () => answer({}, 500));
     await expect(liveItems(6)).rejects.toThrow(/in a row/);

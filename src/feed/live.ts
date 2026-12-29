@@ -145,21 +145,26 @@ export async function liveItems(limit = Infinity, installed?: (name: string) => 
     scan.kevTotal = all.length;
     for (const entry of all) current.add(entry.cveID);
     let inARow = 0;
-    for (const kev of all.slice(0, limit)) {
-      scan.scanned++;
-      try {
-        const items = toItems(kev, await npmRecord(kev.cveID), 0, installed);
-        if (!items.length) scan.notNpm++;
-        scan.items.push(...items);
-        inARow = 0;
-      } catch (e) {
-        if (e instanceof OsvNotFound) {
+    // At most four outstanding requests, including GHSA lookups. Apply results in feed order.
+    const entries = all.slice(0, limit);
+    const width = 4;
+    for (let i = 0; i < entries.length; i += width) {
+      const batch = entries.slice(i, i + width);
+      const results = await Promise.allSettled(batch.map(async kev => toItems(kev, await npmRecord(kev.cveID), 0, installed)));
+      for (const result of results) {
+        scan.scanned++;
+        if (result.status === 'fulfilled') {
+          if (!result.value.length) scan.notNpm++;
+          scan.items.push(...result.value);
+        } else if (result.reason instanceof OsvNotFound) {
           scan.notInOsv++;
-          inARow = 0;
+        } else {
+          const e = result.reason;
+          scan.failed.push(reason(e));
+          if (++inARow >= MAX_FAILURES_IN_A_ROW) throw new Error(`live feed stopped: ${inARow} OSV lookups failed in a row, last: ${reason(e)}`, { cause: e });
           continue;
         }
-        scan.failed.push(reason(e));
-        if (++inARow >= MAX_FAILURES_IN_A_ROW) throw new Error(`live feed stopped: ${inARow} OSV lookups failed in a row, last: ${reason(e)}`, { cause: e });
+        inARow = 0;
       }
     }
   } catch (e) {

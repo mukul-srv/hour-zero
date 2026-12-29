@@ -15,7 +15,10 @@ export interface Advisory {                  // one feed delivery (see data/advi
   aliases: string[];
   class: 'vulnerability' | 'malicious-version' | 'duplicate';
   package: { ecosystem: 'npm'; name: string };
-  affected: Array<{ introduced: string; fixed?: string }>;   // semver ranges
+  affected: Array<{ introduced: string; fixed?: string; lastAffected?: string; limit?: string }>; // inclusive start; exclusive fixed/limit or inclusive lastAffected
+  versions?: string[];                       // exact npm versions, unioned with ranges
+  unsupportedEvidence?: string[];            // no negative version verdict while incomplete
+  revision?: string;                         // live package evidence digest; alias changes affect feedItemId only
   summary: string;
   kev?: { dateAdded: string; dueDate: string; knownRansomwareCampaignUse: string; catalogName: string };
 }

@@ -1,116 +1,199 @@
-// Live mode: turns CISA KEV entries into feed items, using OSV for aliases and the npm package.
-// OSV's CVE records carry only git ranges; the npm package is in the GHSA record the CVE lists as an alias.
-// Entries with no npm package are skipped and counted. Lookup failures are reported, never treated as "not npm".
-import type { SeedItem } from '../seed.js';
+// One delivery per npm package; the Watcher owns the common awareness clock.
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { FeedCoverage, SeedItem } from '../seed.js';
+import { validRange, validVersion } from '../sample/semver.js';
 import { fetchKev, type KevEntry } from './kev.js';
 import { fetchOsv, OsvNotFound, reason, type OsvRecord } from './osv.js';
 
-/** How many of the newest KEV entries are looked up. npm entries are rare: the newest 20 held one on 2026-12-22. */
-export const SCAN_LIMIT = 50;
 const MAX_FAILURES_IN_A_ROW = 5;
-
 type Affected = NonNullable<OsvRecord['affected']>[number];
+type LiveRecord = OsvRecord & { missingAliases?: string[] };
+type Range = SeedItem['affected'][number];
 const npmAffected = (osv: OsvRecord): Affected[] => (osv.withdrawn === undefined ? (osv.affected ?? []) : []).filter((a) => a.package?.ecosystem === 'npm');
+const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
-/**
- * One advisory holds one package: the first npm package that `installed` matches, else the first listed.
- * All version ranges of that package are kept. Other packages are named in the summary.
- */
-export function toItem(kev: KevEntry, osv: OsvRecord, index: number, installed: (name: string) => boolean = () => false): SeedItem | undefined {
-  const npm = npmAffected(osv);
-  const names = [...new Set(npm.map((a) => a.package!.name))];
-  const name = names.find(installed) ?? names[0];
-  if (name === undefined) return undefined;
-  const ranges: Array<{ introduced: string; fixed?: string }> = [];
-  const notes: string[] = [];
-  for (const range of npm.filter((a) => a.package!.name === name).flatMap((a) => a.ranges ?? [])) {
-    if (range.type === 'GIT') continue;
-    for (const e of range.events) {
-      if (e.introduced !== undefined) ranges.push({ introduced: e.introduced });
-      else if (e.fixed !== undefined && ranges.length > 0) ranges[ranges.length - 1]!.fixed = e.fixed;
-      // The contract has no inclusive upper bound: the range stays open (over-reports, never under-reports).
-      else if (e.last_affected !== undefined) notes.push(`upper bound last_affected ${e.last_affected} not applied`);
+// Never pair an endpoint with an introduction from another OSV range.
+function intervals({ type, events }: NonNullable<Affected['ranges']>[number]): Range[] | undefined {
+  if (type !== undefined && type !== 'SEMVER' && type !== 'ECOSYSTEM') return;
+  if (!Array.isArray(events) || !events.length) return;
+  const ranges: Range[] = [];
+  let open: Range | undefined;
+  for (const event of events) {
+    if (!event || Object.keys(event).length !== 1) return;
+    if (event.introduced !== undefined) {
+      if (open) return;
+      open = { introduced: event.introduced };
+      ranges.push(open);
+    } else {
+      if (!open) return;
+      if (event.fixed !== undefined) open.fixed = event.fixed;
+      else if (event.last_affected !== undefined) open.lastAffected = event.last_affected;
+      else if (event.limit !== undefined) open.limit = event.limit;
+      else return;
+      open = undefined;
     }
   }
-  const others = names.filter((n) => n !== name);
-  if (others.length > 0) notes.push(`also affects ${others.join(', ')}; not analysed`);
+  return ranges.every(validRange) ? ranges : undefined;
+}
+
+function evidenceFor(records: Affected[], missingAliases: string[] = []) {
+  const affected: Range[] = [];
+  const versions = new Set<string>();
+  const unsupportedEvidence = missingAliases.map((id) => `Missing OSV alias: ${id}`);
+  for (const { ranges = [], versions: listed = [] } of records) {
+    if (!Array.isArray(listed) || !Array.isArray(ranges)) {
+      unsupportedEvidence.push('Malformed OSV affected entry');
+      continue;
+    }
+    if (!ranges.length && !listed.length) unsupportedEvidence.push('No OSV version evidence');
+    for (const version of listed) {
+      if (validVersion(version)) versions.add(version);
+      else unsupportedEvidence.push(`Invalid OSV version: ${version}`);
+    }
+    for (const range of ranges) {
+      const parsed = range && intervals(range);
+      if (parsed) affected.push(...parsed);
+      else unsupportedEvidence.push(`Unsupported or malformed ${range?.type ?? 'npm'} range: ${JSON.stringify(range?.events)}`);
+    }
+  }
   return {
-    feedItemId: `live-${kev.cveID}`,
-    replayOffsetMin: index,
-    deliveredAs: kev.cveID,
-    canonicalId: kev.cveID,
-    aliases: [...new Set([kev.cveID, ...(osv.id.startsWith('GHSA-') ? [osv.id] : []), ...(osv.aliases ?? [])])],
-    class: 'vulnerability',
-    package: { ecosystem: 'npm', name },
-    affected: ranges,
-    summary: [osv.summary ?? kev.vulnerabilityName, ...notes.map((n) => `(${n})`)].join(' '),
-    kev: { dateAdded: kev.dateAdded, dueDate: kev.dueDate, knownRansomwareCampaignUse: kev.knownRansomwareCampaignUse, catalogName: kev.vulnerabilityName },
-    expected: { perRelease: {}, newAwarenessEntry: true },
+    affected,
+    ...(versions.size && { versions: [...versions].sort() }),
+    ...(unsupportedEvidence.length && { unsupportedEvidence: unsupportedEvidence.sort() }),
   };
 }
 
+export function toItems(kev: KevEntry, osv: LiveRecord, index: number, installed?: (name: string) => boolean): SeedItem[] {
+  const npm = npmAffected(osv);
+  const names = [...new Set(npm.map((a) => a.package!.name))];
+  if (names.some((name) => typeof name !== 'string' || !name.trim())) throw new Error(`Missing npm package name for ${kev.cveID}`);
+  if (installed) names.sort((a, b) => Number(installed(b)) - Number(installed(a)));
+  const aliases = [...new Set([kev.cveID, ...(osv.id.startsWith('GHSA-') ? [osv.id] : []), ...(osv.aliases ?? [])])];
+  return names.map((name) => {
+    const evidence = evidenceFor(npm.filter((a) => a.package!.name === name), osv.missingAliases);
+    const revision = digest({ name, ...evidence, affected: evidence.affected.map((r) => JSON.stringify(r)).sort() });
+    const others = names.filter((n) => n !== name);
+    return {
+      feedItemId: `live-${kev.cveID}-${digest([revision, [...aliases].sort()])}`,
+      revision,
+      replayOffsetMin: index,
+      deliveredAs: kev.cveID,
+      canonicalId: kev.cveID,
+      aliases,
+      class: 'vulnerability',
+      package: { ecosystem: 'npm', name },
+      ...evidence,
+      summary: (osv.summary ?? kev.vulnerabilityName) + (others.length ? ` (also affects ${others.join(', ')})` : ''),
+      kev: { dateAdded: kev.dateAdded, dueDate: kev.dueDate, knownRansomwareCampaignUse: kev.knownRansomwareCampaignUse, catalogName: kev.vulnerabilityName },
+      expected: { perRelease: {}, newAwarenessEntry: true },
+    };
+  });
+}
+
+/** Single-package callers only; the live scan uses every delivery. */
+export function toItem(...args: Parameters<typeof toItems>): SeedItem | undefined {
+  return toItems(...args)[0];
+}
+
 export interface LiveScan {
+  coverage?: FeedCoverage;
   items: SeedItem[];
   kevTotal: number;
   scanned: number;
-  /** OSV answered 404 for the CVE id. */
   notInOsv: number;
-  /** OSV knows the id, but neither it nor its GHSA aliases name an npm package. */
   notNpm: number;
-  /** One message per entry whose lookup failed (network, timeout, HTTP error). These are unknown, not skipped. */
   failed: string[];
 }
 
-/** The CVE record if it names an npm package, else the first GHSA alias that does. */
-async function npmRecord(cveID: string): Promise<OsvRecord> {
+/** A CVE may split its npm evidence across several GHSA aliases. */
+async function npmRecord(cveID: string): Promise<LiveRecord> {
   const cve = await fetchOsv(cveID);
-  if (npmAffected(cve).length > 0) return cve;
-  for (const alias of cve.aliases?.filter((a) => a.startsWith('GHSA-')) ?? []) {
+  if (cve.withdrawn !== undefined) return cve;
+  const affected = npmAffected(cve);
+  const missingAliases: string[] = [];
+  const aliases = new Set(cve.aliases);
+  let summary = cve.summary;
+  for (const alias of [...aliases]) {
+    if (!alias.startsWith('GHSA-')) continue;
     try {
       const ghsa = await fetchOsv(alias);
-      if (npmAffected(ghsa).length > 0) return ghsa;
+      const npm = npmAffected(ghsa);
+      if (!npm.length) continue;
+      affected.push(...npm);
+      summary ??= ghsa.summary;
+      for (const id of ghsa.aliases ?? []) aliases.add(id);
     } catch (e) {
       if (!(e instanceof OsvNotFound)) throw e;
+      missingAliases.push(alias);
     }
   }
-  return cve;
+  if (missingAliases.length && !affected.length) throw new OsvNotFound(`Missing OSV aliases: ${missingAliases.join(', ')}`);
+  return { ...cve, summary, affected, aliases: [...aliases], missingAliases };
 }
 
-/** Looks up the newest `limit` KEV entries and returns those that are npm packages, with counts for the rest. */
-export async function liveItems(limit = SCAN_LIMIT, installed?: (name: string) => boolean): Promise<LiveScan> {
-  const all = (await fetchKev()).sort((a, b) => b.dateAdded.localeCompare(a.dateAdded));
-  const entries = all.slice(0, limit);
-  const scan: LiveScan = { items: [], kevTotal: all.length, scanned: entries.length, notInOsv: 0, notNpm: 0, failed: [] };
-  let inARow = 0;
-  for (const kev of entries) {
-    try {
-      const item = toItem(kev, await npmRecord(kev.cveID), 0, installed);
-      if (item === undefined) scan.notNpm++;
-      else scan.items.push(item);
-      inARow = 0;
-    } catch (e) {
-      if (e instanceof OsvNotFound) {
-        scan.notInOsv++;
+// Recheck the whole catalog (including old revisions). Keep prior IDs across restarts so
+// omissions stay visible until the missing CVEs actually return, not just for one poll.
+export async function liveItems(limit = Infinity, installed?: (name: string) => boolean, runDir?: string): Promise<LiveScan> {
+  const path = runDir && join(runDir, 'live-coverage.json');
+  const previous: string[] = path && existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')).seenIds : [];
+  const scan: LiveScan = { items: [], kevTotal: 0, scanned: 0, notInOsv: 0, notNpm: 0, failed: [] };
+  const current = new Set<string>();
+  try {
+    const all = (await fetchKev()).sort((a, b) => b.dateAdded.localeCompare(a.dateAdded));
+    scan.kevTotal = all.length;
+    for (const entry of all) current.add(entry.cveID);
+    let inARow = 0;
+    for (const kev of all.slice(0, limit)) {
+      scan.scanned++;
+      try {
+        const items = toItems(kev, await npmRecord(kev.cveID), 0, installed);
+        if (!items.length) scan.notNpm++;
+        scan.items.push(...items);
         inARow = 0;
-        continue;
+      } catch (e) {
+        if (e instanceof OsvNotFound) {
+          scan.notInOsv++;
+          inARow = 0;
+          continue;
+        }
+        scan.failed.push(reason(e));
+        if (++inARow >= MAX_FAILURES_IN_A_ROW) throw new Error(`live feed stopped: ${inARow} OSV lookups failed in a row, last: ${reason(e)}`, { cause: e });
       }
-      scan.failed.push(reason(e));
-      if (++inARow >= MAX_FAILURES_IN_A_ROW) throw new Error(`live feed stopped: ${inARow} OSV lookups failed in a row, last: ${reason(e)}`, { cause: e });
+    }
+  } catch (e) {
+    if (!scan.scanned) scan.failed.push(reason(e));
+    throw e;
+  } finally {
+    const staleIds = previous.filter((id) => !current.has(id));
+    const unscanned = scan.kevTotal - scan.scanned;
+    const incomplete = new Set(scan.items.filter((item) => item.unsupportedEvidence?.length).map((item) => item.canonicalId));
+    scan.coverage = {
+      kevTotal: scan.kevTotal, scanned: scan.scanned, failed: scan.failed.length,
+      skipped: scan.notNpm + unscanned, stale: staleIds.length,
+      unresolved: scan.failed.length + scan.notInOsv + unscanned + staleIds.length + incomplete.size,
+    };
+    if (runDir && path) {
+      mkdirSync(runDir, { recursive: true });
+      writeFileSync(`${path}.tmp`, JSON.stringify({ ...scan.coverage, seenIds: [...current, ...staleIds], staleIds, errors: scan.failed }));
+      renameSync(`${path}.tmp`, path);
     }
   }
   return scan;
 }
 
-/** Plain lines for the console. Throws when nothing was found but lookups failed: that is not an empty result. */
 export function describeScan(scan: LiveScan): string[] {
-  const counts = `${scan.items.length} npm, ${scan.notNpm} not npm, ${scan.notInOsv} not in OSV, ${scan.failed.length} failed`;
-  const head = `live: newest ${scan.scanned} of ${scan.kevTotal} KEV entries: ${counts}`;
+  const { coverage } = scan;
+  const counts = `${scan.items.length} npm package deliveries, ${scan.notNpm} not npm, ${scan.notInOsv} not in OSV, ${scan.failed.length} failed`;
+  const head = `live: scanned ${scan.scanned} of ${scan.kevTotal} KEV entries: ${counts}` +
+    (coverage ? `, ${coverage.skipped} skipped, ${coverage.stale} stale, ${coverage.unresolved} unresolved` : '');
   if (scan.failed.length > 0 && scan.items.length === 0) throw new Error(`${head}. No result: ${scan.failed.join('; ')}`);
   return [
     head,
     ...scan.failed.map((f) => `live: WARNING ${f}`),
-    ...(scan.failed.length > 0 ? ['live: WARNING the result is INCOMPLETE; restart to retry the failed lookups'] : []),
+    ...(scan.failed.length || coverage?.unresolved || scan.notInOsv || scan.scanned < scan.kevTotal ? ['live: WARNING the result is INCOMPLETE; retry or investigate unresolved entries'] : []),
     ...scan.items.map((i) => `live: ${i.canonicalId} ${i.package.name}`),
-    ...(scan.items.length === 0 ? [`live: no npm advisory in the newest ${scan.scanned} KEV entries; nothing to process`] : []),
+    ...(scan.items.length === 0 ? ['live: no npm advisory returned; nothing to process'] : []),
   ];
 }

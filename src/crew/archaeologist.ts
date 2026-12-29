@@ -3,7 +3,7 @@
 import type { Advisory, BaseImages, ExposureReport, Reachability, Vendored } from '../contracts/types.js';
 import { defaultSource, isDockerfile, isPackageJson, isScript, loadSupport, type LockfileSource, type LockPackage } from '../sample/source.js';
 import type { TreeFile } from '../sample/git.js';
-import { cmpVersion, inRange, major } from '../sample/semver.js';
+import { affectedVersion, cmpVersion, inRange, major, validVersion } from '../sample/semver.js';
 
 export { cmpVersion } from '../sample/semver.js';
 
@@ -18,7 +18,7 @@ export interface ArchaeologistOptions {
  * version on the resolved version's own major line.
  */
 export function fixHintFor(advisory: Advisory, resolved: string): ExposureReport['fixHint'] {
-  const range = advisory.affected.find((r) => r.fixed !== undefined && inRange(resolved, r));
+  const range = advisory.affected.find((r) => r.fixed !== undefined && inRange(resolved, r) && affectedVersion(advisory, r.fixed) === false);
   if (range?.fixed === undefined) return undefined;
   const requiresMajor = major(range.fixed) !== major(resolved);
   return { targetVersion: range.fixed, requiresMajor, ...(requiresMajor ? { noBackport: true } : {}) };
@@ -28,7 +28,7 @@ export function fixHintFor(advisory: Advisory, resolved: string): ExposureReport
 export function installsOf(packages: Record<string, LockPackage>, name: string): Array<{ path: string; pkg: LockPackage }> {
   const suffix = `node_modules/${name}`;
   return Object.entries(packages)
-    .filter(([path, pkg]) => (path === suffix || path.endsWith(`/${suffix}`)) && pkg.version !== undefined)
+    .filter(([path, pkg]) => pkg.name !== undefined ? path.includes('node_modules/') && pkg.name === name : path === suffix || path.endsWith(`/${suffix}`))
     .map(([path, pkg]) => ({ path, pkg }));
 }
 
@@ -87,14 +87,16 @@ function vendoredOf(advisory: Advisory, files: TreeFile[] | undefined): Vendored
     .flatMap((f) => {
       try {
         const { name, version } = JSON.parse(f.text.replace(/^\uFEFF/, '')) as { name?: unknown; version?: unknown };
-        const hit = name === advisory.package.name && typeof version === 'string' && /^v?\d+\.\d+\.\d+/.test(version) && advisory.affected.some((r) => inRange(version, r));
-        return hit ? [{ path: f.path, version }] : [];
+        if (name !== advisory.package.name) return [];
+        const hit = affectedVersion(advisory, version);
+        if (hit === undefined) unreadable++;
+        return hit && typeof version === 'string' ? [{ path: f.path, version }] : [];
       } catch {
         unreadable++;
         return [];
       }
     });
-  const note = unreadable > 0 ? `${unreadable} package.json files could not be parsed. ${caveat}` : caveat;
+  const note = unreadable > 0 ? `${unreadable} package.json files could not be assessed. ${caveat}` : caveat;
   // An unparsed package.json could be the copy: do not claim none.
   return { result: copies.length > 0 ? 'found' : unreadable > 0 ? 'unknown' : 'none-found', copies, note };
 }
@@ -140,14 +142,27 @@ function analyseLockfile(advisory: Advisory, tag: string, opts: ArchaeologistOpt
     return { ...base, status: 'unknown', evidence: { lockfilePath: 'package-lock.json', commit: 'unknown', note: `no lockfile found for ${tag}` } };
   }
   const evidence = { lockfilePath: found.lockfilePath, commit: found.commit };
-  if (!(found.lock.lockfileVersion >= 2)) {
-    return { ...base, status: 'unknown', evidence: { ...evidence, note: `lockfileVersion ${found.lock.lockfileVersion} not supported (need 2 or 3)` } };
+  if (!found.lock || ![2, 3].includes(found.lock.lockfileVersion)) {
+    return { ...base, status: 'unknown', evidence: { ...evidence, note: `lockfileVersion ${found.lock?.lockfileVersion} not supported (need 2 or 3)` } };
   }
-  const installs = installsOf(found.lock.packages, name);
+  const { packages } = found.lock;
+  const isRecord = (value: unknown) => !!value && typeof value === 'object' && !Array.isArray(value);
+  if (!isRecord(packages) || !Object.values(packages).every(isRecord)) {
+    return { ...base, status: 'unknown', evidence: { ...evidence, note: 'Missing or malformed lockfile packages' } };
+  }
+  const installs = installsOf(packages, name);
   if (installs.length === 0) {
     return { ...base, status: 'not-exposed', evidence: { ...evidence, note: `${name} is not in the lockfile` } };
   }
-  const hits = installs.filter((i) => advisory.affected.some((r) => inRange(i.pkg.version!, r)));
+  const assessed = installs.map((i) => ({ ...i, hit: affectedVersion(advisory, i.pkg.version) }));
+  const hits = assessed.filter((i) => i.hit);
+  const uncertain = assessed.find((i) => i.hit === undefined);
+  if (!hits.length && uncertain) {
+    const note = !validVersion(uncertain.pkg.version)
+      ? `Missing or invalid npm version for ${name}: ${uncertain.pkg.version}`
+      : `Cannot exclude ${name}@${uncertain.pkg.version}: ${advisory.unsupportedEvidence?.join('; ') || 'missing or invalid advisory version evidence'}`;
+    return { ...base, status: 'unknown', evidence: { ...evidence, entryPath: uncertain.path, note } };
+  }
   if (hits.length === 0) {
     const versions = installs.map((i) => i.pkg.version).join(', ');
     return {
@@ -155,13 +170,13 @@ function analyseLockfile(advisory: Advisory, tag: string, opts: ArchaeologistOpt
       status: 'not-exposed',
       resolvedVersion: installs[0]!.pkg.version!,
       role: installs.some((i) => !isDev(i.pkg)) ? 'prod' : 'dev',
-      evidence: { ...evidence, entryPath: installs[0]!.path, note: `${name}@${versions} is outside every affected range` },
+      evidence: { ...evidence, entryPath: installs[0]!.path, note: `${name}@${versions} matches no listed version or affected range` },
     };
   }
   // Report the lowest exposed install: it needs the furthest move. Prod wins over dev for the role.
   const worst = [...hits].sort((a, b) => cmpVersion(a.pkg.version!, b.pkg.version!))[0]!;
   const role = hits.some((i) => !isDev(i.pkg)) ? 'prod' : 'dev';
-  const fixHint = fixHintFor(advisory, worst.pkg.version!);
+  const fixHint = uncertain ? undefined : fixHintFor(advisory, worst.pkg.version!);
   const note =
     role === 'dev'
       ? `${name}@${worst.pkg.version} is build tooling: present in the build environment, not in the shipped artifact. A human decides what that means for reporting.`
@@ -171,7 +186,7 @@ function analyseLockfile(advisory: Advisory, tag: string, opts: ArchaeologistOpt
     status: 'exposed',
     role,
     resolvedVersion: worst.pkg.version!,
-    evidence: { ...evidence, entryPath: worst.path, note: hits.length > 1 ? `${note} ${hits.length} exposed installs.` : note },
+    evidence: { ...evidence, entryPath: worst.path, note: note + (hits.length > 1 ? ` ${hits.length} exposed installs.` : '') + (uncertain ? ` Unresolved install: ${uncertain.path}.` : '') },
     ...(fixHint === undefined ? {} : { fixHint }),
   };
 }

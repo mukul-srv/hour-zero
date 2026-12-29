@@ -30,6 +30,15 @@ describe('contracts', () => {
     for (const item of seed.items) expect(advisory(toAdvisory(item)), JSON.stringify(advisory.errors)).toBe(true);
   });
 
+  it('accepts live version evidence but rejects conflicting endpoints and unexplained negatives', () => {
+    const item = { ...toAdvisory(seed.items[0]!), affected: [{ introduced: '0', lastAffected: '1.0.0' }], versions: ['1.2.0'], unsupportedEvidence: ['GIT'], revision: 'a' };
+    expect(advisory(item)).toBe(true);
+    expect(advisory({ ...item, affected: [{ ...item.affected[0], fixed: '2.0.0' }] })).toBe(false);
+    const report = { advisoryId: 'a', tag: 't', support: 'supported', status: 'not-exposed', evidence: { lockfilePath: 'p', commit: 'c' } };
+    expect(exposureSchema(report)).toBe(false);
+    expect(exposureSchema({ ...report, evidence: { ...report.evidence, note: '  ' } })).toBe(false);
+  });
+
   it('a ledger entry validates', () => {
     const e = new Ledger(join(tmp(), 'l.jsonl'), 'r').append({ actor: 'scribe', type: 'note', payload: {} });
     expect(entrySchema(e), JSON.stringify(entrySchema.errors)).toBe(true);

@@ -3,6 +3,8 @@
   "$id": "exposure-report.schema.json",
   "type": "object",
   "required": ["advisoryId", "tag", "status", "evidence", "support"],
+  "if": { "properties": { "status": { "const": "not-exposed" } } },
+  "then": { "properties": { "evidence": { "required": ["note"], "properties": { "note": { "pattern": "\\S" } } } } },
   "properties": {
     "advisoryId": { "type": "string" },
     "tag": { "type": "string" },

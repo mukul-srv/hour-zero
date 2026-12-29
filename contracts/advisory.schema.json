@@ -19,9 +19,18 @@
       "items": {
         "type": "object",
         "required": ["introduced"],
-        "properties": { "introduced": { "type": "string" }, "fixed": { "type": "string" } }
+        "properties": {
+          "introduced": { "type": "string" },
+          "fixed": { "type": "string" },
+          "lastAffected": { "type": "string" },
+          "limit": { "type": "string" }
+        },
+        "not": { "anyOf": [{ "required": ["fixed", "lastAffected"] }, { "required": ["fixed", "limit"] }, { "required": ["lastAffected", "limit"] }] }
       }
     },
+    "versions": { "type": "array", "items": { "type": "string" } },
+    "unsupportedEvidence": { "type": "array", "items": { "type": "string" } },
+    "revision": { "type": "string", "minLength": 1 },
     "summary": { "type": "string" },
     "kev": {
       "type": "object",

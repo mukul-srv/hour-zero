@@ -8,7 +8,10 @@ export interface Advisory {
   aliases: string[];
   class: 'vulnerability' | 'malicious-version' | 'duplicate';
   package: { ecosystem: 'npm'; name: string };
-  affected: Array<{ introduced: string; fixed?: string }>; // semver ranges
+  affected: Array<{ introduced: string; fixed?: string; lastAffected?: string; limit?: string }>;
+  versions?: string[];
+  unsupportedEvidence?: string[];
+  revision?: string; // package evidence, independent of delivery aliases
   summary: string;
   kev?: { dateAdded: string; dueDate: string; knownRansomwareCampaignUse: string; catalogName: string };
 }

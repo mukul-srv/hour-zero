@@ -53,6 +53,19 @@ The drill stops a real crew process mid-job and lets the supervisor restart it w
 
 To resume your own interrupted replay, repeat its command with the same `--run-id`. Choose a fresh ID to start over. **Never reuse `unattended-2`** or publish another replay to the sample release branches: the run already changed them.
 
+## Choose a mode
+
+`replay` changes the feed, **not** write permissions. The CLI prints the mode before processing. Start with a fresh run ID and no credentials.
+
+| Mode | Data and permissions | Execution and output |
+| --- | --- | --- |
+| Fixture replay | Saved deliveries, no `HZ_SAMPLE_DIR` | Local simulation, ledger and morning reports |
+| Live crew | Public KEV and OSV reads; same write settings as replay | Package revisions share an advisory clock. Check `live-coverage.json` and the report before clearing a release. |
+| Checkout | `HZ_SAMPLE_DIR` set, publishing off | Git and optional fixer tools run on the host and can modify local branches and worktrees. |
+| Publish | `HZ_PUBLISH=1` and authenticated GitHub CLI | Pushes branches and opens drafts. Merging also requires `HZ_AUTO_MERGE=1`, Sonar and the [isolated verification policy](docs/VERIFICATION.md#release-crew-merge-policy). |
+| Stepwell | Engine URL and token when required | Same crew permissions; replay uses frozen input. Start a new run for a new feed snapshot. |
+| Platform | Synthetic pilot or configured targets and catalog | Separate state directories. Local evidence and review only unless production delivery is explicitly requested. |
+
 ## How the crew works
 
 ![Watcher records awareness, Archaeologist checks releases, Fixer asks Tirion for a patch, and Verifier checks tests, SonarQube and review policy. Scribe reports both merges and holds.](docs/crew.svg)

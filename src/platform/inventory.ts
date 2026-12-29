@@ -78,6 +78,8 @@ const npm: Parser = (text, add, warn) => {
   }
 };
 
+export const pythonName = (name: string) => name.toLowerCase().replace(/[-_.]+/g, '-');
+
 const python: Parser = (text, add, warn) => {
   for (const raw of text.replace(/\\\r?\n/g, ' ').split(/\r?\n/)) {
     const line = raw.split('#', 1)[0]!.trim();
@@ -89,7 +91,7 @@ const python: Parser = (text, add, warn) => {
       continue;
     }
     if (marker !== undefined) warn('Python environment markers not evaluated');
-    add(pin[1]!.toLowerCase().replace(/[-_.]+/g, '-'), pin[2]!);
+    add(pythonName(pin[1]!), pin[2]!);
   }
 };
 
@@ -127,15 +129,19 @@ const maven: Parser = (text, add, warn) => {
     if (part.startsWith('<!--') && part.endsWith('-->')) continue;
     if (part.startsWith('<!')) return warn('Unsupported XML declaration or CDATA in POM');
     if (!part.startsWith('<')) {
-      value = part.trim();
+      value += part;
       continue;
     }
     const tag = /^<(\/?)([\w.-]+)(?:\s[^>]*)?>$/.exec(part);
     if (!tag && !part.endsWith('/>')) return warn('Unsupported or malformed POM element');
     if (tag && tag[1]) {
       if (stack.pop() !== tag[2]) return warn('Malformed POM nesting');
-      if (stack.at(-1) === 'dependency' && stack.length === 3) dependencies.at(-1)?.set(tag[2]!, value);
-      if (stack.at(-1) === 'properties' && stack.length === 2) properties.set(tag[2]!, value);
+      const fields = stack.at(-1) === 'dependency' && stack.length === 3 ? dependencies.at(-1)
+        : stack.at(-1) === 'properties' && stack.length === 2 ? properties : undefined;
+      if (fields) {
+        if (fields.has(tag[2]!)) return warn('Duplicate Maven field or property');
+        fields.set(tag[2]!, value.trim());
+      }
     } else if (tag && !part.endsWith('/>')) {
       const name = tag[2]!;
       if (name === 'dependency') {

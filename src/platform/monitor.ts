@@ -48,7 +48,7 @@ async function assess(snapshot: Snapshot, history: History, lookup: Lookup, now:
         deadline: deadlinesFor(firstSeen, template)[0]!.dueAt });
     }
   }
-  return { repo, ref, revision, components, warnings, cases };
+  return { repo, ref, revision, provenance: snapshot.provenance, components, warnings, cases };
 }
 
 export async function scan(options: MonitorOptions, history: History, now = new Date().toISOString()): Promise<Report> {

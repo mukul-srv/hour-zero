@@ -4,7 +4,7 @@ This is a post-event, read-only path alongside the original npm crew. It reads m
 
 ## Public demo without connected accounts
 
-Use the synthetic pilot dashboard and `npm run platform -- preview` for labeled Slack, Teams and Jira examples. No accounts, saved state, webhooks or tokens are required for previews. For static hosting, publish only a reviewed synthetic `dashboard.html`, never the evidence directory. Review commands shown on the page are local instructions, not public approval controls. Real approvals need a separate authenticated service, reviewer permissions and durable audit records. Live notifications need only the destination you choose; see [delivery setup](platform-delivery.md).
+Use the synthetic pilot dashboard and `npm run platform -- preview` for labeled Slack, Teams and Jira examples. No accounts, saved state, webhooks or tokens are required for previews. Keep dashboards, reviews, histories, logs and backups private. For a public demo use only a fresh synthetic dashboard without reviewer data, never an operator’s evidence directory. Review commands shown on the page are local instructions, not public approval controls. Real approvals need a separate authenticated service, reviewer permissions and durable audit records. Live notifications need only the destination you choose; see [delivery setup](platform-delivery.md).
 
 ## Run the pilot
 
@@ -28,7 +28,7 @@ Use one decision, not both. This records an unauthenticated local attestation, *
 
 ## Scan your own trusted local checkout
 
-Create a JSON array in the format of [targets.json](../fixtures/platform/targets.json). Each `directory` resolves relative to the targets file. `repo` and `ref` are operator-supplied labels, not proof that the directory is checked out at that ref. The local revision is a digest of manifest paths and contents. Use one directory per release and a distinct output directory for each environment. For example in PowerShell:
+Create a JSON array in the format of [targets.json](../fixtures/platform/targets.json). Each `directory` resolves relative to the targets file. `repo` and `ref` are operator-supplied labels, not proof that the directory is checked out at that ref. The local revision is a digest of manifest paths and contents. Optionally set `manifestSha256` on a local target to the lowercase revision from an independently trusted snapshot. Mismatch, missing manifests or snapshot warnings stop that scan. `local-manifests-pinned` proves only equality of collected manifest inputs, not checkout identity, unscanned code or release provenance. Verify signed releases independently. Rescan before review; review reads saved evidence, not the working tree. Local attestations stay in the private dashboard, report and history, not the SBOM or regulatory draft. Before sharing, require authenticated revision-bound approvals, read-only viewer access, separate publishing credentials, TLS and tested rotation; this CLI provides no such service. Use one directory per release and a distinct output directory for each environment. For example in PowerShell:
 
 ```powershell
 $env:HZ_PLATFORM_DIR = 'work/my-local-assessments'

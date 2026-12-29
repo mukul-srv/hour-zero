@@ -57,7 +57,18 @@ export function readLedgerFile(path: string): { entries: LedgerEntry[]; corrupt:
 }
 
 export function readHead(ledgerPath: string): LedgerHead | undefined | null {
-  const path = headPath(ledgerPath);
+  return parseHead(headPath(ledgerPath));
+}
+
+export function commitHead(path: string): void {
+  renameSync(`${headPath(path)}.tmp`, headPath(path));
+  if (process.platform !== 'win32') {
+    const dir = openSync(dirname(path), 'r');
+    try { fsyncSync(dir); } finally { closeSync(dir); }
+  }
+}
+
+export function parseHead(path: string): LedgerHead | undefined | null {
   if (!existsSync(path)) return undefined;
   try {
     const head = JSON.parse(readFileSync(path, 'utf8')) as LedgerHead;
@@ -103,12 +114,23 @@ export class Ledger {
     return this.entries().find(predicate);
   }
 
-  /** Drops a final line left half-written by a kill -9. Returns true when it cut something. */
+  /** Only discard an incomplete JSON suffix beyond the last committed head. */
   repairTornTail(): boolean {
     if (!existsSync(this.path)) return false;
     const text = readFileSync(this.path, 'utf8');
     if (text === '' || text.endsWith('\n')) return false;
     const cut = text.lastIndexOf('\n') + 1;
+    try {
+      JSON.parse(text.slice(cut));
+      appendFileSync(this.path, '\n', { flush: true });
+      return true;
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+    }
+    const head = readHead(this.path);
+    const { entries, corrupt } = readLedgerFile(this.path);
+    const last = entries.at(-1);
+    if (!head || head.seq !== last?.seq || head.hash !== last.hash || corrupt.length !== 1) return false;
     truncateSync(this.path, Buffer.byteLength(text.slice(0, cut)));
     delete this.rows;
     this.steps.clear();
@@ -130,6 +152,8 @@ export class Ledger {
       prevHash: last === undefined ? GENESIS : last.hash,
     };
     const entry: LedgerEntry = { ...body, hash: hashEntry(body) };
+    const head: LedgerHead = { seq: entry.seq, hash: entry.hash };
+    writeFileSync(`${headPath(this.path)}.tmp`, JSON.stringify(head), { flush: true });
     const fd = openSync(this.path, 'a');
     try {
       writeSync(fd, `${JSON.stringify(entry)}\n`);
@@ -137,9 +161,7 @@ export class Ledger {
     } finally {
       closeSync(fd);
     }
-    const head: LedgerHead = { seq: entry.seq, hash: entry.hash };
-    writeFileSync(`${headPath(this.path)}.tmp`, JSON.stringify(head));
-    renameSync(`${headPath(this.path)}.tmp`, headPath(this.path));
+    commitHead(this.path);
     this.rows!.push(entry);
     this.index(entry);
     return entry;

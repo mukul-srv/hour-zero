@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
-import { headPath, type Ledger } from '../ledger/chain.js';
-import { verifyLedger } from '../ledger/verify.js';
+import { commitHead, headPath, parseHead, readHead, readLedgerFile, type Ledger } from '../ledger/chain.js';
+import { verifyEntries, verifyLedger } from '../ledger/verify.js';
 import { StateStore, type RunState } from './store.js';
 
 export interface Opened {
@@ -18,6 +18,16 @@ export function openRun(store: StateStore, ledger: Ledger, now: Date = new Date(
   if (existing?.runId !== undefined && existing.runId !== ledger.runId) throw new Error('Checkpoint belongs to another run');
   const repaired = evidence && ledger.repairTornTail();
   if (evidence) {
+    // A kill after the append but before rename leaves both the old anchor and the staged successor.
+    const pending = parseHead(`${headPath(ledger.path)}.tmp`);
+    if (pending) {
+      const head = readHead(ledger.path);
+      const { entries, corrupt } = readLedgerFile(ledger.path);
+      const last = entries.at(-1);
+      const follows = head === undefined ? pending.seq === 0 : head && head.seq + 1 === pending.seq && head.hash === last?.prevHash;
+      if (follows && last?.runId === ledger.runId && pending.seq === last.seq && pending.hash === last.hash &&
+          !corrupt.length && !verifyEntries(entries).length) commitHead(ledger.path);
+    }
     const result = verifyLedger(ledger.path, ledger.runId);
     if (!result.ok) throw new Error(`Cannot resume: ${result.problems[0]?.message}`);
   } else if (existing && (existing.delivered.length || existing.completed.length || Object.keys(existing.aliasIndex).length)) {

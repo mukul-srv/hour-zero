@@ -32,6 +32,20 @@ describe('chain', () => {
     expect(verifyLedger(path).ok).toBe(true);
   });
 
+  it('preserves a complete final line and recovers only a staged successor', () => {
+    const { path, ledger } = sample();
+    const head = readFileSync(`${path}.head`);
+    const entry = ledger.append({ actor: 'watcher', type: 'heartbeat', payload: {} });
+    writeFileSync(path, lines(path).join('\n'));
+    writeFileSync(`${path}.head`, head);
+    const store = new StateStore(`${path}.state`);
+    expect(() => openRun(store, ledger)).toThrow(/Incomplete/);
+    expect(lines(path)).toHaveLength(5);
+    writeFileSync(`${path}.head.tmp`, JSON.stringify({ seq: entry.seq, hash: entry.hash }));
+    openRun(store, ledger);
+    expect(verifyLedger(path)).toMatchObject({ ok: true, entries: 5 });
+  });
+
   it('drops a torn final line', () => {
     const { path, ledger } = sample();
     writeFileSync(path, readFileSync(path, 'utf8') + '{"seq":4,"rec');

@@ -25,13 +25,19 @@ describe('invariants on a full replay', () => {
     seed.items = [];
     await run();
     for (const ext of ['md', 'html']) expect(readFileSync(join(runDir, `morning-report.${ext}`), 'utf8')).toContain('Incomplete scan');
+    seed.coverage.unresolved = 0;
     seed.items = ['alpha', 'beta', 'alpha'].map((name, i) => ({ ...sample, feedItemId: `live-${i}`, revision: `rev${i}`, package: { ...sample.package, name } }));
     await run();
     await run();
     const entries = read(join(runDir, 'ledger.jsonl'));
     expect(entries.filter(e => e.type === 'awareness')).toHaveLength(1);
     expect(entries.filter(e => e.type === 'exposure')).toHaveLength(3 * config.tags.length);
-    expect(readFileSync(join(runDir, 'morning-report.md'), 'utf8')).toContain('beta (rev1)');
+    for (const ext of ['md', 'html']) {
+      const report = readFileSync(join(runDir, `morning-report.${ext}`), 'utf8');
+      expect(report).toContain('beta (rev1)');
+      expect(report).toContain('0 unresolved');
+      expect(report).not.toContain('Incomplete scan');
+    }
   });
 
   it.each(['open', 'unavailable', 'merged'])('reconciles a lost merge response without repeating it: %s', async state => {

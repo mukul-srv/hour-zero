@@ -183,11 +183,27 @@ export function openCrew(opts: CrewOptions): Crew {
           await record(`merge:${on}`, { actor: 'verifier', type: 'merge', advisoryId: canonicalId, payload: { tag: exposure.tag, prRef: gate.prRef, headSha: gate.headSha, mergeAllowed: true, ...outcome } });
           return outcome.merged;
         };
-        await step(
-          `merge:${on}`,
-          async () => recorded<MergeOutcome>(`merge:${on}`)?.merged ?? merged(await effects.mergeFix(fix, gate)),
-          async () => recorded<MergeOutcome>(`merge:${on}`)?.merged ?? ((await effects.isMerged(gate)) ? merged({ merged: true, how: 'already-merged' }) : undefined),
-        );
+        const intent = `merge-intent:${on}`;
+        const recover = async () => {
+          const result = recorded<MergeOutcome>(`merge:${on}`);
+          if (result) return result.merged;
+          if (!recorded(intent)) return undefined;
+          // A lost response is not permission to dispatch again, even if the PR still looks open.
+          let confirmed = false;
+          try { confirmed = await effects.isMerged(gate); }
+          catch { log(`merge lookup failed: ${gate.prRef}`); }
+          if (confirmed) return merged({ merged: true, how: 'already-merged' });
+          await record(`unresolved:${on}`, { actor: 'verifier', type: 'note', advisoryId: canonicalId,
+            payload: { event: 'merge-uncertain', prRef: gate.prRef, headSha: gate.headSha } });
+          return false;
+        };
+        await step(`merge:${on}`, async () => {
+          const prior = await recover();
+          if (prior !== undefined) return prior;
+          await record(intent, { actor: 'verifier', type: 'note', advisoryId: canonicalId,
+            payload: { event: 'merge-attempt', prRef: gate.prRef, headSha: gate.headSha } });
+          return merged(await effects.mergeFix(fix, gate));
+        }, recover);
       }
       return canonicalId;
     };

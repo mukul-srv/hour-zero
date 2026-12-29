@@ -1,18 +1,21 @@
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FixResult, GateResult } from '../src/contracts/types.js';
 import { analyseAll } from '../src/crew/archaeologist.js';
 import { proposeFix } from '../src/crew/fixer.js';
 import { isMerged, mergeAllowed, mergeFix, verifyFix } from '../src/crew/verifier.js';
-import { git } from '../src/sample/git.js';
+import * as commands from '../src/sample/git.js';
 import { gitSource } from '../src/sample/source.js';
 import { prNumber, readQualityGate } from '../src/sonar/gate.js';
 import { loadSeed, toAdvisory } from '../src/seed.js';
+import * as sandbox from '../src/verification/runner.js';
+import { approveSample } from './gate-fixture.js';
 import { buildSampleRepo, tmp } from './helpers.js';
 
+const { git } = commands;
 const seed = loadSeed();
 
 /** Fake SonarQube Cloud: answers project_status with the given status and records requests. */
@@ -116,6 +119,13 @@ describe('sonar gate', () => {
     expect(await readQualityGate(PR, { env, fetchImpl, sleep: async () => {} })).toBe('OK');
     expect(calls).toBe(3);
   });
+
+  it('rejects a moving analysis even if project_status said OK', async () => {
+    let calls = 0;
+    const fetchImpl = async () => Response.json(++calls === 2 ? { projectStatus: { status: 'OK' } } :
+      { pullRequests: [{ key: '12', commit: { sha: calls === 1 ? 'head' : 'other' } }] });
+    expect(await readQualityGate(PR, { env: sonarEnv('https://sonar.invalid'), headSha: 'head', fetchImpl })).toBe('NONE');
+  });
 });
 
 describe('verifier', () => {
@@ -127,94 +137,162 @@ describe('verifier', () => {
     expect(mergeAllowed(true, 'OK', true)).toBe(false);
   });
 
-  it('runs the sample app tests on the fix branch, then reads the gate', async () => {
-    const repo = buildSampleRepo();
-    const workDir = join(tmp(), 'work');
-    const exposure = analyseAll(toAdvisory(seed.items.find((i) => i.deliveredAs === 'CVE-2021-21315')!), ['v1.0.0'], { source: gitSource(repo) })[0]!;
-    const fix = proposeFix(exposure, 'systeminformation', [], { env: {}, sampleDir: repo, workDir })!;
-    const s = await fakeSonar('OK', { sha: git(repo, ['rev-parse', fix.branch]) });
-    try {
-      const env = { ...process.env, ...sonarEnv(s.url) };
-      const local = await verifyFix(fix, new Date(), { env, sampleDir: repo, workDir });
-      expect(local).toMatchObject({ prRef: fix.branch, testsPassed: true, sonarGate: 'NONE', mergeAllowed: false }); // no PR = no gate
-      const published = await verifyFix({ ...fix, prUrl: PR }, new Date(), { env, sampleDir: repo, workDir });
-      expect(published).toMatchObject({ headSha: git(repo, ['rev-parse', fix.branch]), testsPassed: true, sonarGate: 'OK', mergeAllowed: true });
-      const human = await verifyFix({ ...fix, prUrl: PR, needsHuman: true }, new Date(), { env, sampleDir: repo, workDir });
-      expect(human.mergeAllowed).toBe(false);
-    } finally {
-      s.close();
+  let repo: string, head: string, base: string, tree: string, fix: FixResult;
+  const marker = join(tmp(), 'host-test');
+  const env = { ...sonarEnv('https://sonar.invalid'), HZ_PUBLISH: '1', HZ_AUTO_MERGE: '1', SAMPLE_REPO: 'o/hour-zero-sample-app',
+    HZ_TEST_CMD: `node -e require('node:fs').writeFileSync('${marker.replaceAll('\\', '/')}',process.env.SONAR_TOKEN)` };
+  beforeAll(() => {
+    repo = buildSampleRepo();
+    base = approveSample(repo);
+    const exposure = analyseAll(toAdvisory(seed.items.find(i => i.deliveredAs === 'CVE-2021-21315')!), ['v1.0.0'], { source: gitSource(repo) })[0]!;
+    fix = { ...proposeFix(exposure, 'systeminformation', [], { env: {}, sampleDir: repo, workDir: tmp() })!, prUrl: PR };
+    head = git(repo, ['rev-parse', fix.branch]);
+    tree = git(repo, ['worktree', 'list', '--porcelain']).split('\n').filter(line => line.startsWith('worktree ')).at(-1)!.slice(9);
+  }, 60_000);
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  function runner(mode = 'pass') {
+    const close = vi.fn();
+    let attempt = 0;
+    const create = vi.spyOn(sandbox, 'createRunner').mockImplementation(() => Object.assign(
+      (side: string, check: { id: string }) => ({
+        exit: check.id === 'repair' && (side === 'baseline' || mode === 'ineffective') ? 10 : 0,
+        stdout: mode === 'flaky' ? String(++attempt) : mode === 'regression' ? side : 'ok',
+      }), { close }));
+    return { create, close };
+  }
+  function verify(overrides: Partial<FixResult> = {}, sha = head) {
+    const fetchImpl = async (url: RequestInfo | URL) => Response.json(String(url).includes('project_status') ?
+      { projectStatus: { status: 'OK' } } : { pullRequests: [{ key: '12', commit: { sha } }] });
+    return verifyFix({ ...fix, ...overrides }, new Date(), { sampleDir: repo, env, fetchImpl });
+  }
+
+  it('defaults to proposals, never executing a host command or even launching the sandbox', async () => {
+    const { create } = runner();
+    for (const opts of [{ ...env, HZ_AUTO_MERGE: '' }, { ...env, HZ_PUBLISH: '' }, { ...env, SAMPLE_REPO: 'other/app' }, { HZ_TEST_CMD: 'npm ci' }]) {
+      expect(await verifyFix(fix, new Date(), { sampleDir: repo, env: opts })).toMatchObject({ testsPassed: false, sonarGate: 'NONE', mergeAllowed: false });
     }
-  }, 60_000);
+    expect((await verify({ prUrl: undefined })).mergeAllowed).toBe(false);
+    expect(create).not.toHaveBeenCalled();
+    expect(existsSync(marker)).toBe(false);
+  });
 
-  it('a gate from an analysis of an older commit is stale and blocks the merge', async () => {
-    const repo = buildSampleRepo();
-    const workDir = join(tmp(), 'work');
-    const exposure = analyseAll(toAdvisory(seed.items.find((i) => i.deliveredAs === 'CVE-2021-21315')!), ['v1.0.0'], { source: gitSource(repo) })[0]!;
-    const fix = proposeFix(exposure, 'systeminformation', [], { env: {}, sampleDir: repo, workDir })!;
-    const s = await fakeSonar('OK', { sha: git(repo, ['rev-parse', 'release/1.0']) });
-    try {
-      const gate = await verifyFix({ ...fix, prUrl: PR }, new Date(), { env: { ...process.env, ...sonarEnv(s.url) }, sampleDir: repo, workDir });
-      expect(gate).toMatchObject({ testsPassed: true, sonarGate: 'NONE', mergeAllowed: false });
-    } finally {
-      s.close();
+  it('binds policy, inventory, isolated probes and Sonar to both revisions; retains the human hold', async () => {
+    const { close } = runner();
+    expect(await verify()).toMatchObject({ headSha: head, verification: { candidate: head, baseline: base, decision: 'VERIFIED', to: '5.3.1' },
+      testsPassed: true, sonarGate: 'OK', mergeAllowed: true });
+    expect((await verify({ needsHuman: true })).mergeAllowed).toBe(false);
+    expect(await verify({}, base)).toMatchObject({ testsPassed: true, sonarGate: 'NONE', mergeAllowed: false });
+    expect(close).toHaveBeenCalledTimes(3);
+    expect(existsSync(marker)).toBe(false);
+  }, 20_000);
+
+  it.each([['regression', 'REGRESSION'], ['flaky', 'INCONCLUSIVE'], ['ineffective', 'INEFFECTIVE']])('blocks %s', async (mode, decision) => {
+    runner(mode);
+    expect(await verify()).toMatchObject({ testsPassed: false, verification: { decision }, mergeAllowed: false });
+  });
+
+  it('fails closed if the sandbox cannot start', async () => {
+    vi.spyOn(sandbox, 'createRunner').mockImplementation(() => { throw new Error('offline'); });
+    expect((await verify()).mergeAllowed).toBe(false);
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  it('keeps mock drills offline; refuses a blocked gate, a human hold and a legacy green gate', async () => {
+    const mock = { ...fix, prUrl: 'mock://pull/b' };
+    const gate = await verify(mock);
+    expect(mergeFix(mock, gate)).toEqual({ merged: true, how: 'mock' });
+    expect(() => mergeFix(mock, { ...gate, mergeAllowed: false })).toThrow(/refused/);
+    expect(() => mergeFix({ ...mock, needsHuman: true }, gate)).toThrow(/refused/);
+    const legacy: GateResult = { ...gate, prRef: PR, headSha: head };
+    const gh = vi.spyOn(commands, 'cmd').mockImplementation(() => { throw new Error('unexpected gh'); });
+    for (const opts of [{}, { HZ_PUBLISH: '1' }, env]) {
+      expect(mergeFix(fix, legacy, { env: opts, cwd: repo })).toMatchObject({ merged: false, how: 'not-published' });
     }
-  }, 60_000);
-
-  it('failing tests block the merge', async () => {
-    const repo = buildSampleRepo();
-    const workDir = join(tmp(), 'work');
-    const exposure = analyseAll(toAdvisory(seed.items.find((i) => i.deliveredAs === 'CVE-2021-21315')!), ['v1.0.0'], { source: gitSource(repo) })[0]!;
-    const fix = proposeFix(exposure, 'systeminformation', [], { env: {}, sampleDir: repo, workDir })!;
-    const env = { ...process.env, HZ_TEST_CMD: "node -e process.exit(1)" };
-    const gate = await verifyFix({ ...fix, prUrl: 'mock://pull/x' }, new Date(), { env, sampleDir: repo, workDir });
-    expect(gate.testsPassed).toBe(true); // mock:// refs stay on the mock path
-    const real = await verifyFix(fix, new Date(), { env, sampleDir: repo, workDir });
-    expect(real.testsPassed).toBe(false);
-    expect(real.mergeAllowed).toBe(false);
-  }, 60_000);
-
-  it('refuses a test command that installs', async () => {
-    const repo = buildSampleRepo();
-    const workDir = join(tmp(), 'work');
-    const exposure = analyseAll(toAdvisory(seed.items.find((i) => i.deliveredAs === 'CVE-2021-21315')!), ['v1.0.0'], { source: gitSource(repo) })[0]!;
-    const fix = proposeFix(exposure, 'systeminformation', [], { env: {}, sampleDir: repo, workDir })!;
-    const gate = await verifyFix(fix, new Date(), { env: { HZ_TEST_CMD: 'npm ci' }, sampleDir: repo, workDir });
-    expect(gate.testsPassed).toBe(false);
-  }, 60_000);
-
-  it('mergeFix refuses unless mergeAllowed, and does not touch GitHub without HZ_PUBLISH=1', () => {
-    const fix: FixResult = { advisoryId: 'X', tag: 'v1.0.0', branch: 'b', tirionRunId: 't', diffStat: '', needsHuman: false, prUrl: PR };
-    const gate: GateResult = { prRef: PR, testsPassed: true, sonarGate: 'OK', mergeAllowed: true, checkedAt: new Date().toISOString() };
-    expect(() => mergeFix(fix, { ...gate, mergeAllowed: false })).toThrow(/refused/);
-    expect(() => mergeFix({ ...fix, needsHuman: true }, gate)).toThrow(/refused/);
-    expect(mergeFix(fix, gate, { env: { HZ_PUBLISH: '1' } })).toMatchObject({ merged: false, how: 'not-published' });
-    expect(mergeFix(fix, gate, { env: {} })).toMatchObject({ merged: false, how: 'not-published' });
-    expect(mergeFix({ ...fix, prUrl: 'mock://pull/b' }, { ...gate, prRef: 'mock://pull/b' })).toEqual({ merged: true, how: 'mock' });
+    expect(() => isMerged(legacy, { env })).toThrow(/unverified/);
+    expect(gh).not.toHaveBeenCalled();
   });
-});
 
-describe('mergeFix on GitHub (fake gh)', () => {
-  it.skipIf(process.platform === 'win32')('readies and squash-merges once; an already merged PR is a success', () => {
-    const bin = join(tmp(), 'bin');
-    const log = join(bin, 'gh.log');
-    mkdirSync(bin, { recursive: true });
-    writeFileSync(
-      join(bin, 'gh'),
-      `#!/bin/sh\necho "$@" >> "${log}"\nif [ "$2" = view ]; then [ -f "${bin}/merged" ] && echo MERGED || echo OPEN; fi\nif [ "$2" = merge ]; then touch "${bin}/merged"; fi\nexit 0\n`,
-    );
-    chmodSync(join(bin, 'gh'), 0o755);
-    const env = { ...process.env, PATH: `${bin}:${process.env['PATH'] ?? ''}`, HZ_PUBLISH: '1' };
-    const fix: FixResult = { advisoryId: 'X', tag: 'v1.0.0', branch: 'b', tirionRunId: 't', diffStat: '', needsHuman: false, prUrl: PR };
-    const gate: GateResult = { prRef: PR, headSha: 'tested', testsPassed: true, sonarGate: 'OK', mergeAllowed: true, checkedAt: new Date().toISOString() };
-    expect(isMerged(gate, { env, cwd: tmp() })).toBe(false);
-    expect(mergeFix(fix, gate, { env, cwd: tmp() })).toEqual({ merged: true, how: 'github' });
-    expect(isMerged(gate, { env, cwd: tmp() })).toBe(true);
-    expect(mergeFix(fix, gate, { env, cwd: tmp() })).toEqual({ merged: true, how: 'already-merged' });
-    const calls = readFileSync(log, 'utf8');
-    expect(calls).toMatch(/pr ready/);
-    expect(calls).toContain('--match-head-commit tested');
-    expect(calls.match(/pr merge .* --squash/g)).toHaveLength(1);
-    writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n');
-    expect(() => isMerged(gate, { env, cwd: tmp() })).toThrow(/cannot look up/);
-  });
+  function github(mode = 'normal') {
+    const pr = { url: PR, state: 'OPEN', isDraft: true, isCrossRepository: false, headRefName: fix.branch,
+      headRefOid: head, baseRefName: 'release/1.0', baseRefOid: base };
+    const calls: string[] = [];
+    vi.spyOn(commands, 'cmd').mockImplementation((bin, args) => {
+      expect(bin).toBe('gh');
+      calls.push(args.join(' '));
+      const verb = args[1];
+      if (verb === 'ready') {
+        pr.isDraft = false;
+        if (mode === 'moved') pr.headRefOid = base;
+      }
+      if (verb === 'merge' && mode !== 'pending') pr.state = 'MERGED';
+      return { ok: mode !== 'offline' && !(mode === 'lost' && verb === 'merge') && !(mode === 'refused' && verb === 'ready'),
+        stdout: mode === 'malformed' ? 'MERGED' : JSON.stringify(pr), stderr: '' };
+    });
+    return { calls, pr, opts: { cwd: repo, env } };
+  }
+
+  it.each(['normal', 'lost'])('readies and squash-merges exactly once; reconciles %s acknowledgement', async mode => {
+    runner();
+    const gate = await verify();
+    const { opts, calls } = github(mode);
+    expect(isMerged(gate, opts)).toBe(false);
+    expect(mergeFix(fix, gate, opts)).toMatchObject({ merged: true, how: 'github', status: 'confirmed' });
+    expect(isMerged(gate, opts)).toBe(true);
+    expect(mergeFix(fix, gate, opts)).toMatchObject({ merged: true, how: 'already-merged' });
+    expect(calls.filter(c => c.startsWith('pr ready'))).toHaveLength(1);
+    expect(calls.filter(c => c.startsWith('pr merge'))).toEqual([`pr merge ${PR} --squash --match-head-commit ${head} --delete-branch=false`]);
+  }, 15_000);
+
+  it('does not authorize a saved green decision after opt-out or a changed pin, SHA, policy, PR or remote base', async () => {
+    runner();
+    const gate = await verify();
+    const { opts, calls, pr } = github();
+    expect(mergeFix(fix, gate, { ...opts, env: { ...env, HZ_AUTO_MERGE: '' } }).merged).toBe(false);
+    expect(mergeFix(fix, { ...gate, headSha: base }, opts).merged).toBe(false);
+    expect(mergeFix({ ...fix, prUrl: PR + '3' }, gate, opts).merged).toBe(false);
+    expect(calls).toHaveLength(0);
+    for (const change of [{ to: '5.3.2' }, { policySha256: 'f'.repeat(64) }]) {
+      expect(mergeFix(fix, { ...gate, verification: { ...gate.verification!, ...change } }, opts).merged).toBe(false);
+    }
+    const original = { ...pr };
+    for (const change of [{ state: 'CLOSED' }, { baseRefOid: head }, { url: PR + '2' }, { isCrossRepository: true },
+      { headRefName: 'another' }, { state: 'MERGED', headRefOid: base }]) {
+      Object.assign(pr, original, change);
+      expect(() => isMerged(gate, opts)).toThrow(/reconcile/);
+      expect(mergeFix(fix, gate, opts).merged).toBe(false);
+    }
+    expect(calls.every(c => c.startsWith('pr view'))).toBe(true);
+  }, 20_000);
+
+  it.each(['offline', 'malformed', 'moved', 'refused', 'pending'])('does not guess or retry when %s', async mode => {
+    runner();
+    const gate = await verify();
+    const { opts, calls } = github(mode);
+    expect(mergeFix(fix, gate, opts)).toMatchObject({ merged: false, status: 'uncertain' });
+    if (['offline', 'malformed', 'moved'].includes(mode)) expect(() => isMerged(gate, opts)).toThrow(/reconcile/);
+    expect(calls.filter(c => c.startsWith('pr merge'))).toHaveLength(mode === 'pending' ? 1 : 0);
+    if (['offline', 'malformed'].includes(mode)) expect(calls.every(c => c.startsWith('pr view'))).toBe(true);
+  }, 15_000);
+
+  it.each(['old', 'nested', 'duplicate', 'alias', 'future'])('re-inventories committed lock paths on resume: %s', async mode => {
+    const { create } = runner();
+    const gate = await verify();
+    const path = join(tree, 'package-lock.json');
+    const lock = JSON.parse(readFileSync(path, 'utf8')) as { lockfileVersion: number; packages: Record<string, { version: string; name?: string }> };
+    const name = 'systeminformation';
+    if (mode === 'future') lock.lockfileVersion = 4;
+    else if (mode === 'old') lock.packages[`node_modules/${name}`]!.version = '5.0.4';
+    else if (mode === 'alias') lock.packages['node_modules/alias'] = { name, version: '5.3.1' };
+    else lock.packages[`node_modules/x/node_modules/${name}`] = { version: mode === 'nested' ? '5.0.4' : '5.3.1' };
+    try {
+      writeFileSync(path, JSON.stringify(lock));
+      git(tree, ['commit', '-qam', 'broken candidate']);
+      expect((await verify()).mergeAllowed).toBe(false);
+      const { opts, calls } = github();
+      expect(mergeFix(fix, gate, opts).merged).toBe(false);
+      expect(calls.every(c => c.startsWith('pr view'))).toBe(true);
+      expect(create).toHaveBeenCalledTimes(1);
+    } finally { git(tree, ['reset', '--hard', head]); }
+  }, 20_000);
 });

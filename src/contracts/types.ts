@@ -100,8 +100,12 @@ export interface FixResult {
 export interface GateResult {
   prRef: string;
   headSha?: string; // Tested commit, required to merge on GitHub even after a restart.
+  verification?: {
+    base: string; branch: string; baseline: string; candidate: string; policySha256: string;
+    name: string; from: string; to: string; decision: string;
+  };
   testsPassed: boolean;
   sonarGate: 'OK' | 'ERROR' | 'NONE';
-  mergeAllowed: boolean; // testsPassed && sonarGate === 'OK' && !needsHuman
+  mergeAllowed: boolean; // Real proposals also require explicit opt-in and matching isolated evidence.
   checkedAt: ISO;
 }

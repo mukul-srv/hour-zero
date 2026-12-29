@@ -70,9 +70,13 @@ export interface FixResult {                 // fixer -> verifier
 export interface GateResult {                // verifier -> scribe
   prRef: string;
   headSha?: string; // Tested commit; required for GitHub merges, including on resume.
+  verification?: {
+    base: string; branch: string; baseline: string; candidate: string; policySha256: string;
+    name: string; from: string; to: string; decision: string;
+  };
   testsPassed: boolean;
   sonarGate: 'OK' | 'ERROR' | 'NONE';
-  mergeAllowed: boolean;                     // testsPassed && sonarGate === 'OK' && !needsHuman
+  mergeAllowed: boolean;                     // Real PRs require opt-in + isolated VERIFIED + exact SHA Sonar OK + no hold.
   checkedAt: ISO;
 }
 ```

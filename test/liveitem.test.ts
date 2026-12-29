@@ -121,9 +121,26 @@ describe('liveItems', () => {
     expect(peak).toBe(4);
   });
 
+  it('shares the request budget across alias lookups and resets failures in feed order', async () => {
+    let active = 0;
+    let peak = 0;
+    feed(['1', '2', 'CVE-A', '4', '5', '6', '7'], async url => {
+      if (url.includes('CVE-A')) return answer({ id: 'CVE-A', aliases: Array.from({ length: 8 }, (_, i) => `GHSA-${i}`) });
+      if (!url.includes('GHSA-')) return answer({}, 500);
+      peak = Math.max(peak, ++active);
+      await new Promise(resolve => setTimeout(resolve, 5));
+      active--;
+      return answer({ id: 'x', affected: [npm('a', '1.0.0')] });
+    });
+    expect((await liveItems()).failed).toHaveLength(6);
+    expect(peak).toBe(4);
+  });
+
   it('stops after repeated failures', async () => {
-    feed(['1', '2', '3', '4', '5', '6'], () => answer({}, 500));
+    let calls = 0;
+    feed(['1', '2', '3', '4', '5', '6'], () => { calls++; return answer({}, 500); });
     await expect(liveItems(6)).rejects.toThrow(/in a row/);
+    expect(calls).toBe(5);
   });
 
   it('says so when there is nothing to process, and flags a partial result', async () => {

@@ -108,26 +108,26 @@ export interface LiveScan {
 }
 
 /** A CVE may split its npm evidence across several GHSA aliases. */
-async function npmRecord(cveID: string): Promise<LiveRecord> {
-  const cve = await fetchOsv(cveID);
+async function npmRecord(cveID: string, lookup: typeof fetchOsv): Promise<LiveRecord> {
+  const cve = await lookup(cveID);
   if (cve.withdrawn !== undefined) return cve;
   const affected = npmAffected(cve);
   const missingAliases: string[] = [];
   const aliases = new Set(cve.aliases);
   let summary = cve.summary;
-  for (const alias of [...aliases]) {
-    if (!alias.startsWith('GHSA-')) continue;
-    try {
-      const ghsa = await fetchOsv(alias);
-      const npm = npmAffected(ghsa);
-      if (!npm.length) continue;
-      affected.push(...npm);
-      summary ??= ghsa.summary;
-      for (const id of ghsa.aliases ?? []) aliases.add(id);
-    } catch (e) {
-      if (!(e instanceof OsvNotFound)) throw e;
-      missingAliases.push(alias);
+  const ids = [...aliases].filter(id => id.startsWith('GHSA-'));
+  const records = await Promise.allSettled(ids.map(id => lookup(id)));
+  for (const [i, result] of records.entries()) {
+    if (result.status === 'rejected') {
+      if (!(result.reason instanceof OsvNotFound)) throw result.reason;
+      missingAliases.push(ids[i]!);
+      continue;
     }
+    const npm = npmAffected(result.value);
+    if (!npm.length) continue;
+    affected.push(...npm);
+    summary ??= result.value.summary;
+    for (const id of result.value.aliases ?? []) aliases.add(id);
   }
   if (missingAliases.length && !affected.length) throw new OsvNotFound(`Missing OSV aliases: ${missingAliases.join(', ')}`);
   return { ...cve, summary, affected, aliases: [...aliases], missingAliases };
@@ -148,9 +148,22 @@ export async function liveItems(limit = Infinity, installed?: (name: string) => 
     // At most four outstanding requests, including GHSA lookups. Apply results in feed order.
     const entries = all.slice(0, limit);
     const width = 4;
-    for (let i = 0; i < entries.length; i += width) {
-      const batch = entries.slice(i, i + width);
-      const results = await Promise.allSettled(batch.map(async kev => toItems(kev, await npmRecord(kev.cveID), 0, installed)));
+    let available = width;
+    const waiting: Array<() => void> = [];
+    const lookup: typeof fetchOsv = async id => {
+      if (available) available--;
+      else await new Promise<void>(resolve => waiting.push(resolve));
+      try { return await fetchOsv(id); }
+      finally {
+        const next = waiting.shift();
+        if (next) next();
+        else available++;
+      }
+    };
+    for (let i = 0; i < entries.length;) {
+      const batch = entries.slice(i, i + Math.min(width, MAX_FAILURES_IN_A_ROW - inARow));
+      i += batch.length;
+      const results = await Promise.allSettled(batch.map(async kev => toItems(kev, await npmRecord(kev.cveID, lookup), 0, installed)));
       for (const result of results) {
         scan.scanned++;
         if (result.status === 'fulfilled') {

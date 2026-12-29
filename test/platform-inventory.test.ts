@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { advisorySource, parseNotices } from '../src/platform/advisories.js';
 import { inventory, isManifest } from '../src/platform/inventory.js';
 
 it('selects manifests by basename, not directory name or arbitrary suffix', () => {
@@ -41,6 +42,28 @@ c==1.*` });
     { ecosystem: 'PyPI', name: 'other', version: '2.0', path },
   ]);
   expect(result.warnings).toHaveLength(2);
+});
+
+it('matches equivalent PyPI pins once per version without folding npm names', async () => {
+  const names = ['my.package', 'My_Package', 'my-package'];
+  const { components } = inventory({ 'requirements.txt': [...names.map(n => `${n}==1.2.3`), 'My_Package==2'].join('\n') });
+  expect(components.map(c => c.version)).toEqual(['1.2.3', '2']);
+  for (const name of names) {
+    const notice = { ...components[0], id: 'TEST', summary: 'Test', fixes: [], name };
+    const lookup = advisorySource(parseNotices([notice, { ...notice, ecosystem: 'npm' }]), false);
+    expect(await lookup(components[0]!)).toHaveLength(1);
+    expect(await lookup(components[1]!)).toEqual([]);
+    expect(await lookup({ ...components[0]!, ecosystem: 'npm' })).toHaveLength(Number(name === 'my-package'));
+  }
+});
+
+it('joins Maven text around comments in pins and properties without resolving parents', () => {
+  const dep = (v: string) => `<dependency><groupId>g</groupId><artifactId>a</artifactId><version>${v}</version></dependency>`;
+  const result = inventory({ 'pom.xml': `<project><parent><version>2.3</version></parent>
+    <properties><v>1.<!-- note -->2.3</v></properties><dependencies>
+    ${dep('1.<!-- note -->2.3')}${dep('${v}')}${dep('${parent.version}')}</dependencies></project>` });
+  expect(result.components.map(c => c.version)).toEqual(['1.2.3']);
+  expect(result.warnings.join(' ')).toMatch(/parent not resolved.*Unresolved Maven/);
 });
 
 it('reads direct Maven coordinates and literal local version properties only', () => {

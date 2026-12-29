@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { canonicalJson, GENESIS, Ledger } from '../src/ledger/chain.js';
 import { deadlinesFor, hoursLeft } from '../src/ledger/clock.js';
 import { verifyLedger } from '../src/ledger/verify.js';
+import { exclusive } from '../src/state/exclusive.js';
+import { openRun } from '../src/state/resume.js';
+import { StateStore } from '../src/state/store.js';
 import { tmp } from './helpers.js';
 
 function sample(): { path: string; ledger: Ledger } {
@@ -38,6 +41,40 @@ describe('chain', () => {
 });
 
 describe('verify (I5)', () => {
+  it.each(['{', '{}', 'null', '{"seq":-1,"hash":"bad"}'])('refuses damaged head %s before resume', (head) => {
+    const { path, ledger } = sample();
+    save(path, lines(path).slice(0, -1));
+    writeFileSync(`${path}.head`, head);
+    expect(verifyLedger(path).ok).toBe(false);
+    expect(() => openRun(new StateStore(`${path}.state`), ledger)).toThrow(/head/);
+    expect(readFileSync(`${path}.head`, 'utf8')).toBe(head);
+  });
+
+  it('rejects unanchored evidence, mixed identities, duplicate steps and unsupported merges', () => {
+    const { path, ledger } = sample();
+    const copy = join(tmp(), 'copy');
+    save(copy, lines(path));
+    expect(verifyLedger(copy).ok).toBe(false);
+    expect(verifyLedger(path, 'other').ok).toBe(false);
+    ledger.append({ actor: 'verifier', type: 'merge', payload: { step: 'merge:a:b', mergeAllowed: true } });
+    new Ledger(path, 'other').append({ actor: 'watcher', type: 'note', payload: { step: 'merge:a:b' } });
+    expect(verifyLedger(path).problems.filter(p => p.code === 'invariant')).toHaveLength(3);
+  });
+
+  it('rebuilds aliases after a duplicate was logged before checkpointing', () => {
+    const dir = tmp();
+    const store = new StateStore(join(dir, 'state.json'));
+    const ledger = new Ledger(join(dir, 'ledger.jsonl'), 'r');
+    openRun(store, ledger);
+    ledger.append({ actor: 'watcher', type: 'note', advisoryId: 'A', payload: { event: 'duplicate-delivery', aliases: ['B'] } });
+    expect(openRun(store, ledger).state.aliasIndex['B']).toBe('A');
+  });
+
+  it('rejects concurrent writers and releases the lock after failure', async () => {
+    const dir = tmp();
+    await expect(exclusive(dir, () => exclusive(dir, async () => 1))).rejects.toThrow(/locked/);
+    expect(await exclusive(dir, async () => 2)).toBe(2);
+  });
   it('detects an edited entry', () => {
     const { path } = sample();
     const l = lines(path);

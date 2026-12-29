@@ -38,30 +38,52 @@ export function verifyEntries(entries: readonly LedgerEntry[]): VerifyProblem[] 
 function invariantProblems(entries: readonly LedgerEntry[]): VerifyProblem[] {
   const problems: VerifyProblem[] = [];
   const awareness = new Set<string>();
+  const steps = new Map<string, LedgerEntry>();
   for (const entry of entries) {
+    if (entry.runId !== entries[0]?.runId) problems.push({ code: 'invariant', seq: entry.seq, message: 'Mixed run IDs' });
+    const step = entry.payload['step'];
+    if (typeof step === 'string') {
+      if (steps.has(step)) problems.push({ code: 'invariant', seq: entry.seq, message: `Repeated step ${step}` });
+      steps.set(step, entry);
+    }
     if (entry.type === 'awareness') {
       const key = entry.advisoryId ?? '';
       if (awareness.has(key)) problems.push({ code: 'invariant', seq: entry.seq, message: `I1: second awareness entry for ${key}` });
       awareness.add(key);
     }
-    if (entry.type === 'merge' && (entry.actor !== 'verifier' || entry.payload['mergeAllowed'] !== true)) {
-      problems.push({ code: 'invariant', seq: entry.seq, message: 'I4: merge entry not written by verifier with mergeAllowed' });
+    if (entry.type !== 'merge') continue;
+    const gate = typeof step === 'string' && step.startsWith('merge:') ? steps.get(`gate:${step.slice(6)}`) : undefined;
+    if (entry.actor !== 'verifier' || entry.payload['mergeAllowed'] !== true || gate?.type !== 'gate' || gate.actor !== 'verifier' ||
+        !entry.advisoryId || gate.advisoryId !== entry.advisoryId || !entry.payload['tag'] || gate.payload['tag'] !== entry.payload['tag'] ||
+        !entry.payload['prRef'] || gate.payload['prRef'] !== entry.payload['prRef'] || gate.payload['testsPassed'] !== true ||
+        gate.payload['sonarGate'] !== 'OK' || gate.payload['mergeAllowed'] !== true ||
+        (entry.payload['headSha'] !== undefined && entry.payload['headSha'] !== gate.payload['headSha'])) {
+      problems.push({ code: 'invariant', seq: entry.seq, message: 'I4: merge requires a matching earlier passing verifier gate' });
     }
   }
   return problems;
 }
 
-export function verifyLedger(path: string): VerifyResult {
+export function verifyLedger(path: string, expectedRunId?: string): VerifyResult {
   const { entries, corrupt } = readLedgerFile(path);
-  const problems: VerifyProblem[] = corrupt.map((line) => ({ code: 'corrupt' as const, message: `line ${line} is not valid JSON` }));
+  const problems: VerifyProblem[] = corrupt.map((line) => ({ code: 'corrupt' as const, message: `line ${line} is not a valid ledger entry` }));
   problems.push(...verifyEntries(entries));
   // The head file catches edits and deletions at the tail, which the chain alone cannot see.
   const head = readHead(path);
-  if (head !== undefined) {
+  if (expectedRunId !== undefined && entries.some(e => e.runId !== expectedRunId)) {
+    problems.push({ code: 'invariant', message: 'Ledger does not belong to this run' });
+  }
+  if (head === null) {
+    problems.push({ code: 'corrupt', message: 'Invalid ledger head' });
+  } else if (head === undefined) {
+    problems.push({ code: 'corrupt', message: 'Missing ledger head: unanchored evidence' });
+  } else {
     const last = entries.at(-1);
     const atHead = entries.find((entry) => entry.seq === head.seq);
     if (last === undefined || last.seq < head.seq) {
       problems.push({ code: 'deleted', seq: head.seq, message: `ledger ends before the recorded head (seq ${head.seq})` });
+    } else if (last.seq > head.seq) {
+      problems.push({ code: 'corrupt', message: 'Incomplete ledger head update' });
     } else if (atHead !== undefined && atHead.hash !== head.hash) {
       problems.push({ code: 'edited', seq: head.seq, message: `entry seq ${head.seq} differs from the recorded head hash` });
     }

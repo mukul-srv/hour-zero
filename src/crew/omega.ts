@@ -53,7 +53,7 @@ export function omegaFromEnv(env: NodeJS.ProcessEnv = process.env): OmegaSetting
 }
 
 /** The ledger facts about one advisory, one line per entry. */
-export function factsFor(entries: LedgerEntry[], advisoryId: string): string {
+export function factsFor(entries: readonly LedgerEntry[], advisoryId: string): string {
   const lines = entries
     .filter((e) => e.advisoryId === advisoryId && ['awareness', 'exposure', 'fix', 'gate', 'merge'].includes(e.type))
     .map((e) => `${e.type}: ${JSON.stringify(e.payload, (key, value: unknown) => (['step', 'evidence', 'aliases'].includes(key) ? undefined : value))}`);

@@ -32,7 +32,8 @@ export async function appendSummary(ledger: Ledger, runDir: string, config: HzCo
 
 /** Hourly Scribe tick: re-verify the whole chain, record the result, refresh the report. */
 export function scribeTick(ledger: Ledger, runDir: string, config: HzConfig, now: Date): { ok: boolean } {
-  const result = verifyLedger(ledger.path);
+  const result = ledger.entries().length === 0 ? { ok: true, entries: 0, problems: [] } : verifyLedger(ledger.path, ledger.runId);
+  if (!result.ok) throw new Error(`Cannot report: ${result.problems[0]?.message}`);
   ledger.append({ actor: 'scribe', type: 'chain-verify', payload: { ok: result.ok, entries: result.entries, problems: result.problems.length } });
   writeReport(ledger, runDir, config, now);
   ledger.append({ actor: 'scribe', type: 'report', payload: { files: ['morning-report.html', 'morning-report.md'] } });

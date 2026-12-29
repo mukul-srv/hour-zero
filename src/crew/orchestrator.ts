@@ -8,6 +8,7 @@ import { runAdvisory } from './omega-workflow.js';
 import { dueOffsetMs, pendingItems } from '../feed/replay.js';
 import { Ledger, type NewEntry } from '../ledger/chain.js';
 import { toAdvisory, type Seed, type SeedItem } from '../seed.js';
+import { exclusive } from '../state/exclusive.js';
 import { openRun } from '../state/resume.js';
 import { StateStore, type RunState } from '../state/store.js';
 import { analyseAll } from './archaeologist.js';
@@ -55,9 +56,11 @@ export interface Crew {
 const realSleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 export async function runCrew(opts: CrewOptions): Promise<{ resumed: boolean; state: RunState }> {
-  const { resumed, state, run } = openCrew(opts);
-  await run();
-  return { resumed, state };
+  return exclusive(opts.runDir, async () => {
+    const { resumed, state, run } = openCrew(opts);
+    await run();
+    return { resumed, state };
+  });
 }
 
 /** Opens the run directory. `run` works through the feed; with an engine it can be called again to replay. */
@@ -78,7 +81,7 @@ export function openCrew(opts: CrewOptions): Crew {
 
   /** Appends once per step key. A resumed step that already reached the ledger is skipped. */
   const record = async (key: string, entry: NewEntry): Promise<LedgerEntry | undefined> => {
-    if (ledger.find((e) => e.payload['step'] === key) !== undefined) return undefined;
+    if (ledger.step(key) !== undefined) return undefined;
     const written = ledger.append({ ...entry, payload: { step: key, ...entry.payload } });
     log(`${entry.actor} ${entry.type} ${key}`);
     if (opts.stepDelayMs !== undefined) await sleep(opts.stepDelayMs);
@@ -92,7 +95,7 @@ export function openCrew(opts: CrewOptions): Crew {
     if (omega === null || omega === undefined) return;
     const key = `omega:${canonicalId}`;
     try {
-      if (ledger.find((e) => e.payload['step'] === key) !== undefined) return;
+      if (ledger.step(key) !== undefined) return;
       const note = await runCrewTeam(omega, factsFor(ledger.entries(), canonicalId));
       if (note.status !== 'ok') log(`omega team ${note.status} ${canonicalId}: ${note.error ?? `only ${note.agents.join(', ')} ran`}`);
       await record(key, { actor: 'orchestrator', type: 'note', advisoryId: canonicalId, payload: { event: 'omega-team', ...note } });
@@ -103,7 +106,7 @@ export function openCrew(opts: CrewOptions): Crew {
 
   // A resumed run acts on the fix and gate already in the ledger: redoing them could open a second PR, or merge on a
   // result the ledger does not show.
-  const recorded = <T>(step: string): T | undefined => ledger.find((e) => e.payload['step'] === step)?.payload as T | undefined;
+  const recorded = <T>(step: string): T | undefined => ledger.step(step)?.payload as T | undefined;
 
   /** Stamps awareness. Returns the canonical id; null for a duplicate delivery. */
   const becomeAware = async (item: SeedItem, advisory: Advisory): Promise<string | null> => {
@@ -177,7 +180,7 @@ export function openCrew(opts: CrewOptions): Crew {
         });
         if (!gate.mergeAllowed) continue;
         const merged = async (outcome: MergeOutcome): Promise<boolean> => {
-          await record(`merge:${on}`, { actor: 'verifier', type: 'merge', advisoryId: canonicalId, payload: { tag: exposure.tag, prRef: gate.prRef, mergeAllowed: true, ...outcome } });
+          await record(`merge:${on}`, { actor: 'verifier', type: 'merge', advisoryId: canonicalId, payload: { tag: exposure.tag, prRef: gate.prRef, headSha: gate.headSha, mergeAllowed: true, ...outcome } });
           return outcome.merged;
         };
         await step(

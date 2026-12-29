@@ -1,4 +1,6 @@
-import type { Ledger } from '../ledger/chain.js';
+import { existsSync } from 'node:fs';
+import { headPath, type Ledger } from '../ledger/chain.js';
+import { verifyLedger } from '../ledger/verify.js';
 import { StateStore, type RunState } from './store.js';
 
 export interface Opened {
@@ -12,13 +14,28 @@ export interface Opened {
  */
 export function openRun(store: StateStore, ledger: Ledger, now: Date = new Date()): Opened {
   const existing = store.load();
+  const evidence = existsSync(ledger.path) || existsSync(headPath(ledger.path));
+  if (existing?.runId !== undefined && existing.runId !== ledger.runId) throw new Error('Checkpoint belongs to another run');
+  const repaired = evidence && ledger.repairTornTail();
+  if (evidence) {
+    const result = verifyLedger(ledger.path, ledger.runId);
+    if (!result.ok) throw new Error(`Cannot resume: ${result.problems[0]?.message}`);
+  } else if (existing && (existing.delivered.length || existing.completed.length || Object.keys(existing.aliasIndex).length)) {
+    throw new Error('Cannot resume: missing ledger for existing work');
+  }
   if (existing === undefined) {
     const state: RunState = { runId: ledger.runId, t0: now.toISOString(), delivered: [], aliasIndex: {}, completed: [], resumes: 0 };
     store.save(state);
     return { state, resumed: false };
   }
-  const repaired = ledger.repairTornTail();
   const state = store.update((s) => {
+    for (const e of ledger.entries()) {
+      if (!e.advisoryId || (e.type !== 'awareness' && e.payload['event'] !== 'duplicate-delivery')) continue;
+      const aliases = e.payload['aliases'];
+      for (const alias of [e.advisoryId, e.payload['deliveredAs'], ...(Array.isArray(aliases) ? aliases : [])]) {
+        if (typeof alias === 'string') s.aliasIndex[alias] = e.advisoryId;
+      }
+    }
     s.resumes += 1;
   });
   ledger.append({

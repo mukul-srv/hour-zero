@@ -45,7 +45,10 @@ export function readLedgerFile(path: string): { entries: LedgerEntry[]; corrupt:
     .forEach((line, index) => {
       if (line.trim() === '') return;
       try {
-        entries.push(JSON.parse(line) as LedgerEntry);
+        const entry = JSON.parse(line) as LedgerEntry;
+        if (!entry || typeof entry.runId !== 'string' || !entry.runId || !Number.isSafeInteger(entry.seq) ||
+            !entry.payload || typeof entry.payload !== 'object' || Array.isArray(entry.payload)) throw new Error('Invalid ledger entry');
+        entries.push(entry);
       } catch {
         corrupt.push(index + 1);
       }
@@ -53,13 +56,14 @@ export function readLedgerFile(path: string): { entries: LedgerEntry[]; corrupt:
   return { entries, corrupt };
 }
 
-export function readHead(ledgerPath: string): LedgerHead | undefined {
+export function readHead(ledgerPath: string): LedgerHead | undefined | null {
   const path = headPath(ledgerPath);
   if (!existsSync(path)) return undefined;
   try {
-    return JSON.parse(readFileSync(path, 'utf8')) as LedgerHead;
+    const head = JSON.parse(readFileSync(path, 'utf8')) as LedgerHead;
+    return Number.isSafeInteger(head?.seq) && head.seq >= 0 && typeof head.hash === 'string' && /^[a-f0-9]{64}$/.test(head.hash) ? head : null;
   } catch {
-    return undefined;
+    return null;
   }
 }
 
@@ -73,8 +77,26 @@ export class Ledger {
     mkdirSync(dirname(path), { recursive: true });
   }
 
-  entries(): LedgerEntry[] {
-    return readLedgerFile(this.path).entries;
+  // The run directory has one writer. Verification still reads the file independently.
+  private rows?: LedgerEntry[];
+  private readonly steps = new Map<string, LedgerEntry>();
+
+  private index(entry: LedgerEntry): void {
+    const step = entry.payload['step'];
+    if (typeof step === 'string') this.steps.set(step, entry);
+  }
+
+  entries(): readonly LedgerEntry[] {
+    if (!this.rows) {
+      this.rows = readLedgerFile(this.path).entries;
+      for (const row of this.rows) this.index(row);
+    }
+    return this.rows;
+  }
+
+  step(key: string): LedgerEntry | undefined {
+    this.entries();
+    return this.steps.get(key);
   }
 
   find(predicate: (entry: LedgerEntry) => boolean): LedgerEntry | undefined {
@@ -88,6 +110,8 @@ export class Ledger {
     if (text === '' || text.endsWith('\n')) return false;
     const cut = text.lastIndexOf('\n') + 1;
     truncateSync(this.path, Buffer.byteLength(text.slice(0, cut)));
+    delete this.rows;
+    this.steps.clear();
     return true;
   }
 
@@ -116,6 +140,8 @@ export class Ledger {
     const head: LedgerHead = { seq: entry.seq, hash: entry.hash };
     writeFileSync(`${headPath(this.path)}.tmp`, JSON.stringify(head));
     renameSync(`${headPath(this.path)}.tmp`, headPath(this.path));
+    this.rows!.push(entry);
+    this.index(entry);
     return entry;
   }
 }

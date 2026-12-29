@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
+import { existsSync, readFileSync } from 'node:fs';
+import { exclusive } from '../state/exclusive.js';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -43,16 +43,6 @@ async function refresh(root: string, options: MonitorOptions): Promise<Bundle> {
   const history = existsSync(join(root, 'latest.json')) ? load(root).history : { firstSeen: {}, reviews: {} };
   const report = await scan(options, history);
   return { source, report, history };
-}
-
-async function exclusive(root: string, operation: () => Promise<void>) {
-  mkdirSync(root, { recursive: true, mode: 0o700 });
-  // SQLite releases the OS writer lock even if a polling process is killed mid-scan.
-  const lock = new DatabaseSync(join(root, 'writer.sqlite'));
-  try {
-    lock.exec('BEGIN IMMEDIATE');
-    await operation();
-  } finally { lock.close(); }
 }
 
 export async function platform(args: string[], root = resolve(process.env.HZ_PLATFORM_DIR || 'work/platform')) {

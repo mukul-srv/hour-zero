@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, rename, rmdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { load } from './evidence.js';
 import type { Case, Report } from './types.js';
 
 interface Target {
@@ -98,17 +99,30 @@ async function sent(path: string): Promise<boolean> {
   }
 }
 
-export async function reconcile(stateDir: string, id: string, outcome: string): Promise<void> {
+const receiptId = (name: string, target: Target, item: Case) => digest([name, target.url, target.project, item.key]);
+const selected = (env: NodeJS.ProcessEnv) => new Set((env.HZ_NOTIFY_TARGETS ?? '').split(',').map(value => value.trim()));
+
+export async function reconcile(stateDir: string, id: string, outcome: string, providerConfirmed: boolean): Promise<void> {
   if (!/^[a-f0-9]{64}$/.test(id) || !['accepted', 'not-sent'].includes(outcome)) throw new Error('Expected receipt ID and accepted or not-sent');
   const receipt = join(stateDir, 'delivery', id);
   const pending = `${receipt}.pending`;
   if (await sent(receipt) || !await sent(pending)) throw new Error('No unresolved receipt');
-  if (outcome === 'accepted') await rename(pending, receipt);
-  else await rmdir(pending);
+  if (providerConfirmed !== true) throw new Error('Check the provider first, then specify --provider-confirmed');
+  if (outcome === 'accepted') return rename(pending, receipt);
+
+  const { report } = load(stateDir);
+  if (!isProduction(report)) throw new Error('Retry requires a production report');
+  for (const name of selected(process.env)) {
+    const target = destination(name, process.env, process.env.HZ_DASHBOARD_URL ?? '');
+    if (target && report.assessments.some(a => a.cases.some(item => !item.review && receiptId(name, target, item) === id))) {
+      return rmdir(pending);
+    }
+  }
+  throw new Error('Receipt does not match a current open case and configured destination');
 }
 
 async function send(name: string, target: Target, item: Case, dir: string): Promise<string | undefined> {
-  const id = digest([name, target.url, target.project, item.key]);
+  const id = receiptId(name, target, item);
   const receipt = join(dir, id);
   const pending = `${receipt}.pending`;
   const uncertain = (reason: string) => `${name}: ${reason}; Case ${caseReference(item)}; reconcile ${id}`;
@@ -145,7 +159,7 @@ async function send(name: string, target: Target, item: Case, dir: string): Prom
 
 export async function deliver(report: Report, stateDir: string, env: NodeJS.ProcessEnv): Promise<string[]> {
   if (!isProduction(report)) return ['Cannot notify from pilot, synthetic or unknown scope'];
-  const names = new Set((env.HZ_NOTIFY_TARGETS ?? '').split(',').map(value => value.trim()));
+  const names = selected(env);
   if ([...names].some(name => !['slack', 'teams', 'jira'].includes(name))) return ['Set HZ_NOTIFY_TARGETS to slack, teams or jira'];
   const dashboard = env.HZ_DASHBOARD_URL ?? '';
   if (!/^https:\/\/[a-z0-9.-]+(?:\/[a-zA-Z0-9_/-]*)?$/.test(dashboard) || !URL.canParse(dashboard)) return ['Invalid HZ_DASHBOARD_URL'];

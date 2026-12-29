@@ -13,7 +13,7 @@ import { decide, digest, scan, type MonitorOptions } from './monitor.js';
 import { validateTarget, type Target } from './snapshot.js';
 
 const usage = `npm run platform -- pilot | preview | verify | review KEY approved|rejected REVIEWER | notify --send
-  reconcile RECEIPT accepted|not-sent
+  reconcile RECEIPT accepted|not-sent --provider-confirmed
   deadlines --awareness ISO [--measure ISO]
   scan --targets FILE [--catalog FILE] [--github] [--osv] [--every SECONDS]
   HZ_PLATFORM_DIR defaults to work/platform. No external access without explicit flags.`;
@@ -59,12 +59,14 @@ export async function platform(args: string[], root = resolve(process.env.HZ_PLA
   }
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     targets: { type: 'string' }, catalog: { type: 'string' }, every: { type: 'string' },
+    'provider-confirmed': { type: 'boolean' },
     github: { type: 'boolean' }, osv: { type: 'boolean' }, send: { type: 'boolean' },
   } });
   const [cmd, key, decision, reviewer] = positionals;
   if (!cmd || cmd === 'help') { console.log(usage); return; }
   if (!['scan', 'pilot', 'preview', 'verify', 'review', 'notify', 'reconcile'].includes(cmd) || positionals.length !== (cmd === 'review' ? 4 : cmd === 'reconcile' ? 3 : 1)) throw new Error(usage);
-  if (cmd !== 'scan' && Object.keys(values).some(k => cmd !== 'notify' || k !== 'send')) throw new Error(usage);
+  if (cmd !== 'reconcile' && values['provider-confirmed']) throw new Error(usage);
+  if (cmd !== 'scan' && Object.keys(values).some(k => cmd === 'reconcile' ? k !== 'provider-confirmed' : cmd !== 'notify' || k !== 'send')) throw new Error(usage);
   if (cmd === 'notify' ? !values.send : values.send) throw new Error('Only notify --send can deliver reports');
   if (cmd === 'scan' && !values.targets) throw new Error('Specify --targets FILE');
   if (cmd === 'preview') {
@@ -78,7 +80,7 @@ export async function platform(args: string[], root = resolve(process.env.HZ_PLA
   if (values.every !== undefined && (!Number.isInteger(seconds) || seconds < 60 || seconds > 86400)) throw new Error('Interval must be 60–86400 seconds');
   const run = () => exclusive(root, async () => {
     if (cmd === 'verify') { load(root); console.log('Evidence verified'); return; }
-    if (cmd === 'reconcile') return reconcile(root, key!, decision!);
+    if (cmd === 'reconcile') return reconcile(root, key!, decision!, !!values['provider-confirmed']);
     if (cmd === 'notify') {
       const errors = await deliver(load(root).report, root, process.env);
       if (errors.length) throw new Error(errors.join('; '));

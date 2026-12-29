@@ -35,7 +35,7 @@ function coverageOf(p: Obj): AdvisoryRow['coverage'] {
   const images = list(base?.['images']).map((i) => `${String(obj(i)?.['image'])}${obj(i)?.['pinned'] === true ? '' : ' (unpinned)'} in ${String(obj(i)?.['dockerfile'])}`);
   return [
     {
-      tag: str(p['tag']) ?? '?',
+      tag: releaseLabel(p),
       reachability: [str(reach?.['signal']) ?? '-', few(files)].filter(Boolean).join(': '),
       vendored: copies.length > 0 ? few(copies) : (str(vendored?.['result']) ?? '-'),
       baseImages: images.length > 0 ? images.join(', ') : base?.['result'] === 'listed' ? 'none listed' : (str(base?.['result']) ?? '-'),
@@ -49,19 +49,30 @@ const cells = (c: AdvisoryRow['coverage'][number]): string[] => [c.tag, c.reacha
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
 
+function releaseLabel(p: Obj): string {
+  const tag = str(p['tag']) ?? '?';
+  return p['revision'] ? `${tag} · ${p['package']} (${String(p['revision']).slice(0, 8)})` : tag;
+}
+
 export function buildRows(entries: readonly LedgerEntry[], config: HzConfig, now: Date): AdvisoryRow[] {
   const rows: AdvisoryRow[] = [];
+  const grouped = new Map<string | undefined, LedgerEntry[]>();
+  for (const e of entries) {
+    const group = grouped.get(e.advisoryId);
+    if (group) group.push(e);
+    else grouped.set(e.advisoryId, [e]);
+  }
   for (const aw of entries.filter((e) => e.type === 'awareness')) {
     const id = aw.advisoryId ?? '';
-    const mine = entries.filter((e) => e.advisoryId === id);
+    const mine = grouped.get(aw.advisoryId)!;
     const merged = new Set(mine.filter((e) => e.type === 'merge' && e.payload['merged'] === true).map((e) => str(e.payload['prRef'])));
     const row: AdvisoryRow = {
       advisoryId: id,
-      package: str(aw.payload['package']) ?? '?',
+      package: [...new Set(mine.map(e => str(e.payload['package'])).filter(Boolean))].join(', ') || '?',
       summary: str(aw.payload['summary']) ?? '',
       awarenessAt: aw.recordedAt,
       deadlines: deadlinesFor(aw.recordedAt, config.clockTemplate).map((d) => ({ label: d.label, dueAt: d.dueAt, hoursLeft: hoursLeft(d.dueAt, now) })),
-      exposure: mine.filter((e) => e.type === 'exposure').map((e) => ({ tag: str(e.payload['tag']) ?? '?', status: str(e.payload['status']) ?? '?', ...opt('role', e.payload['role']), ...opt('resolvedVersion', e.payload['resolvedVersion']), ...opt('support', e.payload['support']) })),
+      exposure: mine.filter((e) => e.type === 'exposure').map((e) => ({ tag: releaseLabel(e.payload), status: str(e.payload['status']) ?? '?', ...opt('role', e.payload['role']), ...opt('resolvedVersion', e.payload['resolvedVersion']), ...opt('support', e.payload['support']) })),
       fixes: mine.filter((e) => e.type === 'fix').map((e) => ({ tag: str(e.payload['tag']) ?? '?', ...opt('prUrl', e.payload['prUrl']), needsHuman: e.payload['needsHuman'] === true, ...opt('reason', e.payload['reason']), ...opt('supersedes', e.payload['supersedes']) })),
       gates: mine.filter((e) => e.type === 'gate').map((e) => ({ tag: str(e.payload['tag']) ?? '?', prRef: str(e.payload['prRef']) ?? '', testsPassed: e.payload['testsPassed'] === true, sonarGate: str(e.payload['sonarGate']) ?? 'NONE', mergeAllowed: e.payload['mergeAllowed'] === true, merged: merged.has(str(e.payload['prRef'])) })),
       coverage: mine.filter((e) => e.type === 'exposure').flatMap((e) => coverageOf(e.payload)),
@@ -74,7 +85,10 @@ export function buildRows(entries: readonly LedgerEntry[], config: HzConfig, now
     for (const f of row.fixes) if (f.needsHuman) row.human.push(`${f.tag}: fix needs a human (${f.reason ?? 'unspecified'})`);
     for (const g of row.gates) if (!g.mergeAllowed) row.human.push(`${g.tag}: merge blocked (tests ${g.testsPassed ? 'pass' : 'fail'}, gate ${g.sonarGate})`);
     for (const g of row.gates) if (g.mergeAllowed && !g.merged) row.human.push(`${g.tag}: merge not confirmed; check ${g.prRef}`);
-    for (const x of row.exposure) if (x.status === 'unknown') row.human.push(`${x.tag}: exposure unknown`);
+    for (const x of row.exposure) {
+      if (x.status === 'unknown') row.human.push(`${x.tag}: exposure unknown; release owner must verify the deployed dependency`);
+      if (x.status === 'exposed' && x.support === 'end-of-support') row.human.push(`${x.tag}: unsupported release; deployment owner must check usage and plan migration`);
+    }
     for (const d of row.deadlines) if (d.hoursLeft < 0) row.human.push(overdueNote(d.label));
     rows.push(row);
   }
@@ -90,8 +104,14 @@ const overdueNote = (label: string): string => `${label} is overdue; a human dec
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-export function renderMarkdown(rows: readonly AdvisoryRow[], now: Date): string {
+function coverageSummary(c: Obj): string {
+  return `Live KEV: ${c['scanned']} of ${c['kevTotal']} scanned; ${c['skipped']} skipped, ${c['failed']} failed, ${c['stale']} stale, ${c['unresolved']} unresolved.` +
+    (c['unresolved'] === 0 ? '' : ' Incomplete scan: release owner must investigate live-coverage.json before clearing releases.');
+}
+
+export function renderMarkdown(rows: readonly AdvisoryRow[], now: Date, coverage?: Obj): string {
   const out = ['# Hour Zero Morning Report', '', `Generated ${now.toISOString()}. Readiness tool: drafts only, no regulator filing, no compliance claim.`, ''];
+  if (coverage) out.push(coverageSummary(coverage), '');
   out.push('## Clock board', '', '| Advisory | Awareness | Deadline | Due | Hours left |', '|---|---|---|---|---|');
   for (const r of rows) for (const d of r.deadlines) out.push(`| ${r.advisoryId} | ${r.awarenessAt} | ${d.label} | ${d.dueAt} | ${d.hoursLeft} |`);
   for (const r of rows) {
@@ -112,7 +132,7 @@ export function renderMarkdown(rows: readonly AdvisoryRow[], now: Date): string 
   return out.join('\n') + '\n';
 }
 
-export function renderHtml(rows: readonly AdvisoryRow[], now: Date, root: string = ROOT): string {
+export function renderHtml(rows: readonly AdvisoryRow[], now: Date, root: string = ROOT, coverage?: Obj): string {
   const template = readFileSync(resolve(root, 'src/report/template.html'), 'utf8');
   // Columns in `folded` show as cells on wide screens and in print, and inside a fold on narrow screens.
   const table = (head: string[], body: string[][], none: string, folded: number[]): string => {
@@ -159,6 +179,7 @@ export function renderHtml(rows: readonly AdvisoryRow[], now: Date, root: string
     return parts.join('\n');
   };
   const parts: string[] = open.map(slab);
+  if (coverage) parts.unshift(`<p>${esc(coverageSummary(coverage))}</p>`);
   if (clear.length > 0) parts.push(fold(count, clear.map(slab)));
   parts.push('<section><h2>Clock board</h2>');
   if (open.length > 0 || clear.length === 0) parts.push(clock(open));
@@ -166,7 +187,7 @@ export function renderHtml(rows: readonly AdvisoryRow[], now: Date, root: string
   parts.push('</section>', ...open.map(detail));
   if (clear.length > 0) parts.push(fold(`Details for ${count}`, clear.map(detail)));
   const needing = open.length;
-  const verdict = rows.length === 0 ? 'No advisories tracked' : needing === 0 ? 'Nothing needs a human' : `${needing} ${needing === 1 ? 'advisory needs' : 'advisories need'} a human`;
+  const verdict = coverage && coverage['unresolved'] !== 0 ? 'Incomplete scan' : rows.length === 0 ? 'No advisories tracked' : needing === 0 ? 'Nothing needs a human' : `${needing} ${needing === 1 ? 'advisory needs' : 'advisories need'} a human`;
   const source = template.split('<style>')[1]!.split('</style>')[0]!;
   const css = source.replaceAll('\r\n', '\n').replace('{{THEME}}', () => theme(root));
   const hash = createHash('sha256').update(css).digest('base64');

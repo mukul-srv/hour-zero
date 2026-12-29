@@ -116,15 +116,16 @@ export function openCrew(opts: CrewOptions): Crew {
       for (const alias of [canonicalId, ...advisory.aliases]) state.aliasIndex[alias] = canonicalId;
       return canonicalId;
     }
-    if (recorded(`dup:${item.feedItemId}`) !== undefined) return null;
+    const duplicate = ledger.step(`dup:${item.feedItemId}`);
+    if (duplicate) return item.revision ? duplicate.advisoryId ?? null : null;
     const result = watch(advisory, ledger, state);
     store.save(state);
     log(`watcher ${result.kind} ${result.canonicalId} (${item.deliveredAs})`);
     if (opts.stepDelayMs !== undefined) await sleep(opts.stepDelayMs);
-    return result.kind === 'duplicate' ? null : result.canonicalId;
+    return result.kind === 'duplicate' && !item.revision ? null : result.canonicalId;
   };
 
-  const analyse = async (item: SeedItem, advisory: Advisory, canonicalId: string): Promise<ExposureReport[]> => {
+  const analyse = async (item: SeedItem, advisory: Advisory, canonicalId: string, assessment: string): Promise<ExposureReport[]> => {
     // Exposure runs as an Omega workflow (recipe 39): checkpoint written after every superstep.
     // After a restart mid-item the saved checkpoint resumes the workflow instead of starting it again.
     const cpFile = join(runDir, 'workflow-checkpoint.json');
@@ -139,7 +140,7 @@ export function openCrew(opts: CrewOptions): Crew {
     const out = run.output as { exposures?: ExposureReport[] } | null;
     const exposures = out?.exposures ?? analyseAll({ ...advisory, canonicalId }, config.tags);
     for (const exposure of exposures) {
-      await record(`exposure:${canonicalId}:${exposure.tag}`, { actor: 'archaeologist', type: 'exposure', advisoryId: canonicalId, payload: { ...exposure } });
+      await record(`exposure:${assessment}:${exposure.tag}`, { actor: 'archaeologist', type: 'exposure', advisoryId: canonicalId, payload: { ...exposure, ...(item.revision && { package: item.package.name, revision: item.revision }) } });
     }
     return exposures;
   };
@@ -161,9 +162,11 @@ export function openCrew(opts: CrewOptions): Crew {
       const advisory = toAdvisory(item);
       const canonicalId = await step(`aware:${item.feedItemId}`, () => becomeAware(item, advisory));
       if (canonicalId === null) return null;
-      const exposures = await step(`exposure:${canonicalId}`, () => analyse(item, advisory, canonicalId));
+      // One awareness clock per CVE; the revision digest includes the package and its evidence, not aliases.
+      const assessment = item.revision ? `${canonicalId}:${item.revision}` : canonicalId;
+      const exposures = await step(`exposure:${assessment}`, () => analyse(item, advisory, canonicalId, assessment));
       for (const exposure of exposures) {
-        const on = `${canonicalId}:${exposure.tag}`;
+        const on = `${assessment}:${exposure.tag}`;
         // Safe to repeat: the branch name is the key, and the Fixer reuses the branch and its open PR.
         const fix = await step(`fix:${on}`, async () => {
           const open = ledger.entries().filter((e) => e.type === 'fix' && e.advisoryId !== canonicalId).map((e) => e.payload as unknown as FixResult);
@@ -222,6 +225,13 @@ export function openCrew(opts: CrewOptions): Crew {
       }
     }
 
+    if (seed.coverage) {
+      const coverage = seed.coverage;
+      await step('feed-coverage', () => {
+        ledger.append({ actor: 'watcher', type: 'note', payload: { event: 'feed-coverage', ...coverage } });
+        return true;
+      });
+    }
     // An engine replays the whole feed and skips what it has recorded.
     for (const item of pendingItems(seed.items, engine === undefined ? state.delivered : [])) {
       const due = t0 + dueOffsetMs(item, config.replaySpeedup);

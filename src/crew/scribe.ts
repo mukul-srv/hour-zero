@@ -17,8 +17,9 @@ export function writeReport(ledger: Ledger, runDir: string, config: HzConfig, no
   const rows = buildRows(ledger.entries(), config, now);
   const html = join(runDir, 'morning-report.html');
   const md = join(runDir, 'morning-report.md');
-  atomic(html, renderHtml(rows, now));
-  atomic(md, renderMarkdown(rows, now));
+  const coverage = ledger.entries().findLast(e => e.type === 'note' && e.payload['event'] === 'feed-coverage')?.payload;
+  atomic(html, renderHtml(rows, now, undefined, coverage));
+  atomic(md, renderMarkdown(rows, now, coverage));
   return { html, md };
 }
 

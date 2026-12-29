@@ -35,8 +35,10 @@ async function main(): Promise<number> {
   switch (cmd) {
     case 'start':
     case 'replay': {
-      const env = { ...process.env, ...(flags['speedup'] === undefined ? {} : { HZ_REPLAY_SPEEDUP: flags['speedup'] }), ...(cmd === 'replay' ? { HZ_MODE: 'replay' } : {}) };
+      const env: NodeJS.ProcessEnv = { ...process.env, ...(flags['speedup'] === undefined ? {} : { HZ_REPLAY_SPEEDUP: flags['speedup'] }), ...(cmd === 'replay' ? { HZ_MODE: 'replay' } : {}) };
       const config = loadConfig(ROOT, env);
+      const writes = !env.HZ_SAMPLE_DIR ? 'simulated' : env.HZ_PUBLISH !== '1' ? 'local branches' : env.HZ_AUTO_MERGE === '1' ? 'draft PRs and gated merges' : 'draft PRs only';
+      console.log(`Mode: ${config.mode}; fixes: ${writes}; execution: ${env.HZ_STEPWELL_URL ? 'Stepwell' : 'local'}`);
       const seed = loadSeed();
       if (config.mode === 'live') {
         try {

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { platform } from '../src/platform/cli.js';
+import { dashboard } from '../src/platform/dashboard.js';
 import { deliver } from '../src/platform/delivery.js';
 import type { Case, Report } from '../src/platform/types.js';
 
@@ -12,7 +13,7 @@ const item: Case = {
   name: secret, version: secret, path: secret, summary: secret, fixes: [secret], firstSeen: secret,
   deadline: '2026-12-23T00:00:00Z', proposal: { status: 'blocked', reason: secret, rollback: secret, patch: secret },
 };
-const report: Report = { generatedAt: '', assessments: [{
+const report: Report = { scope: 'Local advisory catalog only', generatedAt: '2026-12-22T00:00:00Z', assessments: [{
   repo: secret, ref: secret, revision: secret, components: [], cases: [item], warnings: [secret],
 }] };
 const env = {
@@ -60,6 +61,44 @@ it('previews only simulated pilot payloads without using destinations or state',
   expect(await readdir(dir)).toEqual([]);
 });
 
+it('refuses configured pilot sends and crossing state boundaries', async () => {
+  for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
+  await platform(['pilot'], dir);
+  await expect(platform(['notify', '--send'], dir)).rejects.toThrow('pilot');
+  await expect(platform(['scan', '--targets', 'fixtures/platform/targets.json', '--osv'], dir)).rejects.toThrow('separate');
+  expect(await deliver({ ...report, scope: 'unknown' }, dir, env)).toHaveLength(1);
+  expect(post).not.toHaveBeenCalled();
+  expect(await readdir(dir)).not.toContain('delivery');
+});
+
+it('reconciles lost Jira acceptance without creating another issue', async () => {
+  const jira = { ...env, HZ_NOTIFY_TARGETS: 'jira' };
+  post.mockRejectedValueOnce(new Error('accepted but response lost'));
+  const [error] = await deliver(report, dir, jira);
+  const id = error!.split(' ').at(-1)!;
+  expect(await readdir(join(dir, 'delivery'))).toEqual([`${id}.pending`]);
+  expect(await deliver(report, dir, jira)).toEqual([expect.stringContaining(`pending receipt; Case`)]);
+  await expect(platform(['reconcile', '../bad', 'accepted'], dir)).rejects.toThrow('receipt ID');
+  await platform(['reconcile', id, 'accepted'], dir);
+  await expect(platform(['reconcile', id, 'not-sent'], dir)).rejects.toThrow('No unresolved');
+  expect(await deliver(report, dir, jira)).toEqual([]);
+  expect(post).toHaveBeenCalledTimes(1);
+});
+
+it('links each message to one repository row despite shared advisory and deadline', async () => {
+  const data = { ...report, assessments: ['one', 'two'].map((repo, i) => ({ ...report.assessments[0]!, repo,
+    cases: [{ ...item, repo, firstSeen: report.generatedAt, key: String(i).repeat(24) }] })) };
+  post.mockResolvedValueOnce(new Response('ok')).mockResolvedValueOnce(new Response('ok'));
+  expect(await deliver(data, dir, { ...env, HZ_NOTIFY_TARGETS: 'slack' })).toEqual([]);
+  const rows = dashboard(data).split('<details ').slice(1);
+  expect(post).toHaveBeenCalledTimes(2);
+  post.mock.calls.forEach(([, init], i) => {
+    const ref = String(init?.body).match(/Case [a-f0-9]{12}/)![0];
+    expect(rows.filter(row => row.includes(ref))).toEqual([rows[i]]);
+    expect(rows[i]).toContain(`data-repo="${data.assessments[i]!.repo}"`);
+  });
+});
+
 it('never requests action for decisions already recorded', async () => {
   const reviewed = structuredClone(report);
   reviewed.assessments[0]!.cases[0]!.review = { decision: 'rejected', reviewer: 'pilot', at: '2026-12-22T01:00:00Z' };
@@ -89,7 +128,9 @@ it('sends only the action, safe identifier, deadline and dashboard; isolates Jir
 it('retries only failed targets, redacts errors and recognizes changed destinations', async () => {
   post.mockResolvedValueOnce(new Response('ok')).mockRejectedValueOnce(new Error(secret))
     .mockResolvedValueOnce(new Response(secret, { status: 403 }));
-  expect(await deliver(report, dir, env)).toEqual(['teams: request failed or timed out', 'jira: HTTP 403']);
+  const errors = await deliver(report, dir, env);
+  expect(errors).toEqual([expect.stringMatching(/^teams: request failed or timed out; Case [a-f0-9]{12}; reconcile [a-f0-9]{64}$/), 'jira: HTTP 403']);
+  await platform(['reconcile', errors[0]!.split(' ').at(-1)!, 'not-sent'], dir);
   post.mockResolvedValueOnce(new Response()).mockResolvedValueOnce(new Response(null, { status: 201 }));
   expect(await deliver(report, dir, env)).toEqual([]);
   expect(post).toHaveBeenCalledTimes(5);
@@ -115,7 +156,11 @@ it('omits hostile advisory IDs and does not record failed acknowledgements', asy
   const unsafe = { ...report, assessments: report.assessments.map(a => ({ ...a, cases: [{ ...item, id: secret }] })) };
   const slack = { ...env, HZ_NOTIFY_TARGETS: 'slack' };
   post.mockResolvedValueOnce(new Response(secret)).mockResolvedValueOnce(new Response('ok'));
-  expect(await deliver(unsafe, dir, slack)).toEqual(['slack: missing acknowledgement']);
+  const errors = await deliver(unsafe, dir, slack);
+  expect(errors).toEqual([expect.stringMatching(/^slack: missing acknowledgement; Case [a-f0-9]{12}; reconcile [a-f0-9]{64}$/)]);
+  expect(await deliver(unsafe, dir, slack)).toEqual([expect.stringContaining('pending receipt')]);
+  expect(post).toHaveBeenCalledTimes(1);
+  await platform(['reconcile', errors[0]!.split(' ').at(-1)!, 'not-sent'], dir);
   expect(await deliver(unsafe, dir, slack)).toEqual([]);
   expect(post.mock.calls[0]?.[1]?.body).not.toMatch(/secret|@|channel/);
 });

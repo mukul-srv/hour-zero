@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { isManifest } from './inventory.js';
 import type { Snapshot } from './types.js';
 
-export interface Target { repo: string; ref: string; directory?: string }
+export interface Target { repo: string; ref: string; directory?: string; manifestSha256?: string }
 const MAX_BYTES = 4_000_000;
 const MAX_FILES = 100;
 
@@ -13,6 +13,9 @@ export function validateTarget(target: Target): void {
     !/^[\w-]+\/[\w.-]+$/.test(target.repo) || !/^[\w][\w./-]{0,199}$/.test(target.ref) ||
     [target.repo, target.ref].some(value => value.split('/').some(s => ['', '.', '..'].includes(s)))) {
     throw new Error('Expected owner/repo and an explicit branch, tag or SHA');
+  }
+  if (target.manifestSha256 !== undefined && (!target.directory || typeof target.manifestSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(target.manifestSha256))) {
+    throw new Error('Expected a local directory and lowercase manifest SHA-256');
   }
 }
 
@@ -50,6 +53,10 @@ export function localSnapshot(target: Target, root: string): Snapshot {
   };
   visit('', 0);
   snapshot.revision = createHash('sha256').update(JSON.stringify(Object.entries(snapshot.files).sort(([a], [b]) => a.localeCompare(b)))).digest('hex');
+  if (target.manifestSha256 && (snapshot.revision !== target.manifestSha256 || snapshot.warnings.length || !Object.keys(snapshot.files).length)) {
+    throw new Error('Local manifest digest mismatch or incomplete snapshot');
+  }
+  snapshot.provenance = target.manifestSha256 ? 'local-manifests-pinned' : 'local-manifests';
   return snapshot;
 }
 

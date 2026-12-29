@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { brand, escape, fontNotice, theme, themeButton, uiScript, when } from '../report/theme.js';
+import { caseReference } from './delivery.js';
 import type { Case, Report } from './types.js';
 
 type Entry = Case;
@@ -42,7 +43,7 @@ function row(item: Entry): string {
   const due = Date.parse(deadline);
   return `<details data-repo="${escape(item.repo)}" data-status="${state}">
     <summary>
-      <span class="who"><strong class="big">${escape(item.name).replace(/[/.:]/g, '$&<wbr>')}</strong> ${escape(item.version)}<small>${escape(item.id)}</small></span>
+      <span class="who"><strong class="big">${escape(item.name).replace(/[/.:]/g, '$&<wbr>')}</strong> ${escape(item.version)}<small>${escape(item.id)} · Case ${caseReference(item)}</small></span>
       <span><b>${escape(item.summary)}</b>${escape(item.repo)}<small>${escape(item.ref)}</small></span>
       <span><span class="state">${labels[state]}</span>${Number.isFinite(due) ? when(deadline, ` data-due="${due}"`) : 'Unknown deadline'}</span>
       <span class="go">${actions[state]}</span>
@@ -106,7 +107,8 @@ export function dashboard({ assessments, generatedAt, scope }: Report): string {
   <div class="columns" aria-hidden="true"${entries.length ? '' : ' hidden'}><span>Component</span><span>Finding and repository</span><span>Status and deadline</span><span>Action</span></div>
   ${entries.map(row).join('')}
   <p id="empty" ${entries.length ? 'hidden' : ''}>${assessments.length ? 'No findings match this view.' : 'No assessments. Coverage unknown.'}</p>
-  <footer>Decisions record human intent only. They never merge changes. Deadlines use your device clock.</footer>
+  ${assessments.some(a => a.provenance) ? '<p>Local refs are operator labels. A manifest digest does not verify a release.</p>' : ''}
+  <footer>Local attestations are unauthenticated, not release authorization. They never merge changes. Deadlines use your device clock.</footer>
 </main></body></html>`;
 }
 

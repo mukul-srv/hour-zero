@@ -20,7 +20,7 @@ function bom(report: Report) {
     components: report.assessments.flatMap(a => a.components.map((c, i) => ({
       type: c.ecosystem === 'OCI' ? 'container' : 'library',
       'bom-ref': digest(JSON.stringify([a.repo, a.ref, a.revision, i])), name: c.name, version: c.version,
-      properties: Object.entries({ repo: a.repo, ref: a.ref, revision: a.revision, path: c.path, ecosystem: c.ecosystem })
+      properties: Object.entries({ repo: a.repo, ref: a.ref, revision: a.revision, provenance: a.provenance ?? 'unspecified', path: c.path, ecosystem: c.ecosystem })
         .map(([name, value]) => ({ name: `hour-zero:${name}`, value })),
     }))),
   };
@@ -35,7 +35,7 @@ function draft({ source, report }: Bundle) {
     observations: report.assessments.flatMap(a => a.cases.map(c => ({
       product: c.repo, release: c.ref, revision: c.revision, advisory: c.id, summary: c.summary,
       component: c.name, version: c.version, observedAt: c.firstSeen, indicativeDeadlines: deadlinesFor(c.firstSeen, template),
-      proposedVersion: c.proposal.target, review: c.review ?? null, evidenceKey: c.key,
+      proposedVersion: c.proposal.target, provenance: a.provenance, evidenceKey: c.key,
     }))),
     limitations: report.assessments.flatMap(a => a.warnings.map(w => `${a.repo} ${a.ref}: ${w}`)),
   };

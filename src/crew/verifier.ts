@@ -1,92 +1,128 @@
-// Verifier: runs the sample app's tests on the fix branch and reads the SonarQube quality gate for the PR.
-// It is the ONLY role that merges, and only when testsPassed && sonarGate === 'OK' && !needsHuman.
-// Never installs: the test command runs with --ignore-scripts and npm_config_ignore_scripts=true.
-import { existsSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
-import { ROOT } from '../config.js';
+import { isDeepStrictEqual } from 'node:util';
 import type { FixResult, GateResult } from '../contracts/types.js';
-import { cmd, git, gitOk } from '../sample/git.js';
+import { cmd, releaseBranchFor } from '../sample/git.js';
 import { readQualityGate, type GateOptions } from '../sonar/gate.js';
+import { compareUpgrade } from '../verification/compare.js';
+import { branchFor } from './fixer.js';
 
 export interface VerifierOptions extends GateOptions {
   sampleDir?: string;
-  workDir?: string;
 }
 
-/** The merge rule. Keep it in one place. */
 export const mergeAllowed = (testsPassed: boolean, sonarGate: GateResult['sonarGate'], needsHuman: boolean): boolean =>
-  testsPassed && sonarGate === 'OK' && !needsHuman;
+  testsPassed === true && sonarGate === 'OK' && needsHuman === false;
 
-export interface TestRun {
-  passed: boolean;
-  output: string;
+function published(pr: string, env: NodeJS.ProcessEnv) {
+  const repo = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/[1-9]\d*$/.exec(pr)?.[1];
+  return !!repo && repo === env.SAMPLE_REPO && env.HZ_PUBLISH === '1';
 }
 
-/** Runs HZ_TEST_CMD (default `npm test --ignore-scripts`) in a detached checkout of the fix branch. */
-export function runTests(repo: string, branch: string, workDir: string, env: NodeJS.ProcessEnv, revision = branch): TestRun {
-  if (!gitOk(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])) return { passed: false, output: `branch ${branch} not found` };
-  const path = join(workDir, `verify-${branch.replace(/[^a-z0-9.-]+/gi, '_')}`);
-  if (existsSync(join(path, '.git'))) {
-    git(path, ['checkout', '-q', '--detach', revision]);
-    git(path, ['reset', '-q', '--hard']);
-    git(path, ['clean', '-q', '-fd']);
-  } else {
-    mkdirSync(workDir, { recursive: true });
-    git(repo, ['worktree', 'prune']);
-    git(repo, ['worktree', 'add', '-q', '--detach', path, revision]);
+// Only committed Git objects enter the offline runner. No target command runs on the host.
+function checkUpgrade(repo: string, fix: FixResult): GateResult['verification'] {
+  try {
+    const base = releaseBranchFor(fix.tag);
+    const { baseline, candidate, policySha256, decision, dependency } = compareUpgrade(repo, base, fix.branch);
+    if (!dependency || branchFor(dependency.name, fix.tag) !== fix.branch) return;
+    const { name, from, to } = dependency;
+    return { baseline, candidate, policySha256, decision, name, from, to, base, branch: fix.branch };
+  } catch {
+    // Missing policy, unsafe snapshot, ambiguous pin or unavailable sandbox. Never fall back to host tests.
+    return undefined;
   }
-  const [bin = 'npm', ...args] = (env['HZ_TEST_CMD'] ?? 'npm test --ignore-scripts').split(' ').filter((a) => a !== '');
-  if (/^npm|^npx/.test(bin) && /\b(ci|install|i)\b/.test(args[0] ?? '')) return { passed: false, output: 'refusing: the test command may not install' };
-  const r = cmd(bin, args, path, Number(env['HZ_TEST_TIMEOUT_MS'] ?? 10 * 60_000), env, process.platform === 'win32');
-  return { passed: r.ok, output: `${r.stdout}\n${r.stderr}`.trim().slice(-2000) };
 }
 
 export async function verifyFix(fix: FixResult, now: Date = new Date(), opts: VerifierOptions = {}): Promise<GateResult> {
   const env = opts.env ?? process.env;
   const prRef = fix.prUrl ?? fix.branch;
-  const repo = opts.sampleDir ?? env['HZ_SAMPLE_DIR'];
-  let testsPassed: boolean;
-  let headSha: string | undefined;
-  if (prRef.startsWith('mock://') || repo === undefined || repo === '') {
-    testsPassed = prRef.startsWith('mock://'); // mock pipeline only; a real PR without a checkout never passes
-  } else {
-    headSha = cmd('git', ['rev-parse', '--verify', '--quiet', `refs/heads/${fix.branch}`], repo).stdout || undefined;
-    testsPassed = headSha !== undefined && runTests(repo, fix.branch, opts.workDir ?? env['HZ_WORK_DIR'] ?? join(ROOT, 'work', 'sample-worktrees'), env, headSha).passed;
+  const checkedAt = now.toISOString();
+  if (fix.prUrl?.startsWith('mock://')) {
+    return { prRef, testsPassed: true, sonarGate: 'OK', mergeAllowed: mergeAllowed(true, 'OK', fix.needsHuman), checkedAt };
   }
-  // The gate must be for the commit that was tested; a stale analysis of an older head reads NONE.
-  const sonarGate = await readQualityGate(prRef, { ...opts, ...(headSha === undefined ? {} : { headSha }) });
-  return { prRef, ...(headSha === undefined ? {} : { headSha }), testsPassed, sonarGate, mergeAllowed: mergeAllowed(testsPassed, sonarGate, fix.needsHuman), checkedAt: now.toISOString() };
+  const repo = opts.sampleDir ?? env.HZ_SAMPLE_DIR;
+  const verification = repo && fix.prUrl && published(prRef, env) && env.HZ_AUTO_MERGE === '1' ? checkUpgrade(repo, fix) : undefined;
+  if (!verification) return { prRef, testsPassed: false, sonarGate: 'NONE', mergeAllowed: false, checkedAt };
+  const headSha = verification.candidate;
+  const testsPassed = verification.decision === 'VERIFIED';
+  const sonarGate = testsPassed ? await readQualityGate(prRef, { ...opts, headSha }) : 'NONE';
+  return { prRef, headSha, verification, testsPassed, sonarGate, mergeAllowed: mergeAllowed(testsPassed, sonarGate, fix.needsHuman), checkedAt };
 }
 
 export interface MergeOutcome {
   merged: boolean;
   how: 'mock' | 'github' | 'already-merged' | 'not-published';
+  status?: 'confirmed' | 'rejected' | 'uncertain';
   detail?: string;
 }
 
-/** Whether an earlier attempt merged the PR. Throws when GitHub does not say: nobody may merge again on a guess. */
-export function isMerged(gate: GateResult, opts: { env?: NodeJS.ProcessEnv; cwd?: string } = {}): boolean {
-  const env = opts.env ?? process.env;
-  if (env['HZ_PUBLISH'] !== '1' || !/^https:\/\//.test(gate.prRef)) return false;
-  const state = cmd('gh', ['pr', 'view', gate.prRef, '--json', 'state', '--jq', '.state'], opts.cwd ?? env['HZ_SAMPLE_DIR'], 60_000, env);
-  if (!state.ok) throw new Error(`cannot look up ${gate.prRef}: ${state.stderr.slice(-500)}`);
-  return state.stdout === 'MERGED';
+type Options = { env?: NodeJS.ProcessEnv; cwd?: string };
+type State = 'MERGED' | 'CLOSED' | 'DRAFT' | 'OPEN' | 'MISMATCH' | 'UNKNOWN';
+
+function supported(gate: GateResult) {
+  const proof = gate.verification;
+  return gate.mergeAllowed === true && gate.testsPassed === true && gate.sonarGate === 'OK' &&
+    proof?.decision === 'VERIFIED' && !!proof.base && !!proof.branch && !!proof.name && !!proof.from && !!proof.to &&
+    /^[a-f0-9]{40}$/.test(proof.baseline) && /^[a-f0-9]{40}$/.test(proof.candidate) &&
+    proof.candidate === gate.headSha && /^[a-f0-9]{64}$/.test(proof.policySha256);
 }
 
-/**
- * Performs the merge decided by verifyFix. Idempotent: an already merged PR is a success.
- * GitHub merges need HZ_PUBLISH=1; otherwise the decision is recorded and a human merges.
- */
-export function mergeFix(fix: FixResult, gate: GateResult, opts: { env?: NodeJS.ProcessEnv; cwd?: string } = {}): MergeOutcome {
-  if (!gate.mergeAllowed || fix.needsHuman) throw new Error(`merge refused for ${gate.prRef}: mergeAllowed=${gate.mergeAllowed}`);
+function inspect(gate: GateResult, cwd: string | undefined, env: NodeJS.ProcessEnv): State {
+  const fields = 'url,state,headRefOid,headRefName,baseRefOid,baseRefName,isCrossRepository,isDraft';
+  const result = cmd('gh', ['pr', 'view', gate.prRef, '--json', fields], cwd, 60_000, env);
+  if (!result.ok) return 'UNKNOWN';
+  try {
+    const pr = JSON.parse(result.stdout) as Record<string, unknown>;
+    const proof = gate.verification!;
+    if (pr.url !== gate.prRef || pr.headRefOid !== gate.headSha || pr.headRefName !== proof.branch ||
+        pr.baseRefName !== proof.base || pr.isCrossRepository !== false) return 'MISMATCH';
+    // Squash merging advances the base. Only an open PR must still point at the tested baseline.
+    if (pr.state === 'MERGED' || pr.state === 'CLOSED') return pr.state;
+    if (pr.state !== 'OPEN' || typeof pr.isDraft !== 'boolean') return 'UNKNOWN';
+    if (pr.baseRefOid !== proof.baseline) return 'MISMATCH';
+    return pr.isDraft ? 'DRAFT' : 'OPEN';
+  } catch { return 'UNKNOWN'; }
+}
+
+/** Read-only recovery. A negative answer is not permission to repeat a recorded attempt. */
+export function isMerged(gate: GateResult, opts: Options = {}): boolean {
+  const env = opts.env ?? process.env;
+  if (gate.prRef.startsWith('mock://')) return false;
+  if (!published(gate.prRef, env) || !supported(gate)) throw new Error('Cannot reconcile unverified PR');
+  const state = inspect(gate, opts.cwd ?? env.HZ_SAMPLE_DIR, env);
+  if (state === 'MERGED') return true;
+  if (state === 'OPEN' || state === 'DRAFT') return false;
+  throw new Error(`Cannot reconcile ${gate.prRef}: ${state}`);
+}
+
+const rejected = (detail: string): MergeOutcome => ({ merged: false, how: 'not-published', status: 'rejected', detail });
+const uncertain = (detail: string): MergeOutcome => ({ merged: false, how: 'github', status: 'uncertain', detail });
+const confirmed = (how: 'github' | 'already-merged'): MergeOutcome => ({ merged: true, how, status: 'confirmed' });
+
+/** Single attempt. Even a successful CLI exit is not evidence the PR merged. */
+export function mergeFix(fix: FixResult, gate: GateResult, opts: Options = {}): MergeOutcome {
+  if (!gate.mergeAllowed || fix.needsHuman !== false) throw new Error(`merge refused for ${gate.prRef}`);
+  if (gate.prRef !== fix.prUrl) return rejected('Mismatched PR');
   if (gate.prRef.startsWith('mock://')) return { merged: true, how: 'mock' };
   const env = opts.env ?? process.env;
-  if (env['HZ_PUBLISH'] !== '1' || !/^https:\/\//.test(gate.prRef)) return { merged: false, how: 'not-published', detail: 'merge decision recorded; HZ_PUBLISH is not 1' };
-  if (!gate.headSha || gate.prRef !== fix.prUrl) return { merged: false, how: 'not-published', detail: 'Missing tested commit or mismatched PR' };
-  const cwd = opts.cwd ?? env['HZ_SAMPLE_DIR'];
-  const state = cmd('gh', ['pr', 'view', gate.prRef, '--json', 'state', '--jq', '.state'], cwd, 60_000, env);
-  if (state.ok && state.stdout === 'MERGED') return { merged: true, how: 'already-merged' };
-  cmd('gh', ['pr', 'ready', gate.prRef], cwd, 60_000, env);
-  const r = cmd('gh', ['pr', 'merge', gate.prRef, '--squash', '--match-head-commit', gate.headSha, '--delete-branch=false'], cwd, 120_000, env);
-  return r.ok ? { merged: true, how: 'github' } : { merged: false, how: 'github', detail: r.stderr.slice(-500) };
+  const cwd = opts.cwd ?? env.HZ_SAMPLE_DIR;
+  if (!cwd || !published(gate.prRef, env) || env.HZ_AUTO_MERGE !== '1' || !supported(gate)) return rejected('Proposal only or missing gate evidence');
+  if (gate.verification?.branch !== fix.branch || gate.verification.base !== releaseBranchFor(fix.tag)) return rejected('Mismatched fix');
+  const read = () => inspect(gate, cwd, env);
+  const initial = read();
+  if (initial === 'MERGED') return confirmed('already-merged');
+  if (initial === 'UNKNOWN') return uncertain('PR lookup failed');
+  if (initial !== 'OPEN' && initial !== 'DRAFT') return rejected(`PR is ${initial}`);
+  // Replay must not turn yesterday's green boolean into authority. Re-inventory and compare both exact revisions.
+  if (!isDeepStrictEqual(checkUpgrade(cwd, fix), gate.verification)) return rejected('Verification changed or unavailable');
+  let state = read();
+  if (state === 'DRAFT') {
+    const ready = cmd('gh', ['pr', 'ready', gate.prRef], cwd, 60_000, env);
+    state = read();
+    if (!ready.ok && state !== 'MERGED') return uncertain(`Ready not confirmed: ${state}`);
+  }
+  if (state === 'MERGED') return confirmed('already-merged');
+  if (state !== 'OPEN') return uncertain(`PR no longer ready: ${state}`);
+  cmd('gh', ['pr', 'merge', gate.prRef, '--squash', '--match-head-commit', gate.headSha!, '--delete-branch=false'], cwd, 120_000, env);
+  const final = read();
+  if (final === 'MERGED') return confirmed('github');
+  return final === 'CLOSED' ? rejected('PR closed without merge') : uncertain(`Merge not confirmed: ${final}`);
 }

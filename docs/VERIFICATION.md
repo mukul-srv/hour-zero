@@ -52,6 +52,16 @@ npm run --silent verify-app -- compare ../baseline ../candidate ../evidence-new
 
 `VERIFIED` exits 0. `REGRESSION`, `INEFFECTIVE`, `INCONCLUSIVE`, `UNSUPPORTED` and `REVIEW_REQUIRED` block the gate. Invalid checkouts, policy errors and unavailable sandboxes exit 2. For completed comparisons the optional new directory contains a Markdown summary, JSON report and hash-chained ledger plus head. Check numbers follow policy order. Attempts record exit codes and stdout hashes, not raw application logs. Keep the head independently for tamper detection. Evidence never authorizes merging.
 
+## Release crew merge policy
+
+The standalone command never authorizes a merge. For the release crew, `HZ_PUBLISH=1` permits draft publication, not merging. `HZ_TEST_CMD` is ignored. `mock://` drills remain simulations. To enable unattended merges on a trusted, secret-free repository only:
+
+1. Protect the release branch and require it to be up to date at merge time. Use a dedicated local clone (`HZ_SAMPLE_DIR`) with the matching `release/x.y` ref. Commit the policy above there, **before** proposing a change. Review the exact transition and require a `repair` probe that loads the affected dependency and exercises the defect, plus stable `behavior` checks. Preload the digest-pinned image with offline inputs. Never include credentials in source, probes or image. Target checks run only inside the offline containers; no fallback to host tests.
+2. Only a same-major stable upgrade of a single directly pinned npm package is eligible. Both root files must change. The gate checks the manifest, root lock declaration and installation paths (v2/v3), rejecting extra locks, aliases or nested copies of the target, even at the same version. Keep `needsHuman` holds for breaking changes. Pin checks do not prove runtime compatibility; the reviewer owns the probes.
+3. Set `SAMPLE_REPO=owner/repository`, `SONAR_TOKEN`, `SONAR_SAMPLE_PROJECT_KEY` for that repository and **both** `HZ_PUBLISH=1` and `HZ_AUTO_MERGE=1`. Configure `HZ_SONAR_WAIT_MS` and `HZ_SONAR_POLL_MS` if needed. The analysis must match the candidate SHA. A legacy green boolean is insufficient. The crew re-runs the comparison before a real merge, checks GitHub's URL, branches, base and head, and submits the tested head as a merge condition. GitHub cannot atomically pin the base with that condition; enforce branch protection.
+
+An acknowledgement is not confirmation. Only `MERGED` on the matching PR and head confirms success. A failed lookup, changed head or unconfirmed action requires reconciliation, not another automatic attempt. Inspect GitHub and the recorded gate before deliberately starting a fresh review. Remove `HZ_AUTO_MERGE` to disable writes by the Verifier, including on resume.
+
 ## Repository-owned GitHub Actions
 
 After publishing the engine, replace **both** `ENGINE_COMMIT` placeholders below with the same reviewed full Hour Zero commit ID. Store the caller in the application's default branch. Do not make the engine revision a dispatch input.

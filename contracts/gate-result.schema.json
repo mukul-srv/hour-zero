@@ -3,9 +3,29 @@
   "$id": "gate-result.schema.json",
   "type": "object",
   "required": ["prRef", "testsPassed", "sonarGate", "mergeAllowed", "checkedAt"],
+  "if": { "properties": { "mergeAllowed": { "const": true }, "prRef": { "not": { "pattern": "^mock://" } } } },
+  "then": {
+    "required": ["headSha", "verification"],
+    "properties": {
+      "testsPassed": { "const": true }, "sonarGate": { "const": "OK" },
+      "verification": { "properties": { "decision": { "const": "VERIFIED" } } }
+    }
+  },
   "properties": {
     "prRef": { "type": "string" },
-    "headSha": { "type": "string" },
+    "headSha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "verification": {
+      "type": "object",
+      "required": ["base", "branch", "baseline", "candidate", "policySha256", "name", "from", "to", "decision"],
+      "properties": {
+        "base": { "type": "string" }, "branch": { "type": "string" },
+        "baseline": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "candidate": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "policySha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "name": { "type": "string" }, "from": { "type": "string" }, "to": { "type": "string" },
+        "decision": { "enum": ["VERIFIED", "REGRESSION", "INEFFECTIVE", "INCONCLUSIVE", "REVIEW_REQUIRED", "UNSUPPORTED"] }
+      }
+    },
     "testsPassed": { "type": "boolean" },
     "sonarGate": { "enum": ["OK", "ERROR", "NONE"] },
     "mergeAllowed": { "type": "boolean" },

@@ -7,7 +7,7 @@ Watcher -> Archaeologist -> Fixer -> Verifier -> Scribe
 - **Watcher** (`src/crew/watcher.ts`): stamps one `awareness` entry per advisory. Dedupe is by alias set (`state.aliasIndex`) and by a ledger lookup, so a re-delivery under another id adds only a `note`. Heartbeat every 10 minutes (scaled by replay speedup).
 - **Archaeologist**: `ExposureReport` per tag from the tag's `package-lock.json` (git clone or fixtures). Static only; prod/dev role from the lockfile `dev` flag. With a git clone it also reports an import signal, vendored copies and Dockerfile base images (`docs/LIMITS.md`).
 - **Fixer** (uses `src/tirion/run.ts`): `FixResult`. Worktree per `hz/fix-<pkg>-<tag>` branched from `release/x.y`; Tirion edits the pin; only `package.json`/`package-lock.json` may change; draft PR with `HZ_PUBLISH=1`. `needsHuman` for major bumps and no backport. No PR for end-of-support releases. A newer fix on the same branch sets `supersedes`.
-- **Verifier** (uses `src/sonar/gate.ts`): runs the sample tests on the fix branch, reads the PR quality gate, returns `GateResult`. `mergeFix` is the only merge path and the Verifier the only writer of `merge` entries, only when `mergeAllowed`.
+- **Verifier** (uses `src/verification/compare.ts` and `src/sonar/gate.ts`): real targets default to proposal only. The [opt-in gate](VERIFICATION.md#release-crew-merge-policy) compares committed revisions in offline sandboxes and checks the matching PR analysis. `mergeFix` is the only merge path; it rechecks permission, evidence and remote identity even on resume.
 - **Scribe** (`src/crew/scribe.ts`): hourly chain re-verify plus Morning Report refresh.
 
 ## Ledger

@@ -5,4 +5,4 @@ function openBookmark() {
   }
 }
 openBookmark();
-window.addEventListener('hashchange', openBookmark);
+addEventListener('hashchange', openBookmark);

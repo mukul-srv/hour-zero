@@ -8,6 +8,12 @@ import { fetchKev, type KevEntry } from './kev.js';
 import { fetchOsv, OsvNotFound, reason, type OsvRecord } from './osv.js';
 
 const MAX_FAILURES_IN_A_ROW = 5;
+
+// Persisted IDs must retain UTF-16 order across machine locales and older runs.
+function compareEvidence(a: string, b: string): number {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+}
 type Affected = NonNullable<OsvRecord['affected']>[number];
 type LiveRecord = OsvRecord & { missingAliases?: string[] };
 type Range = SeedItem['affected'][number];
@@ -60,8 +66,8 @@ function evidenceFor(records: Affected[], missingAliases: string[] = []) {
   }
   return {
     affected,
-    ...(versions.size && { versions: [...versions].sort() }),
-    ...(unsupportedEvidence.length && { unsupportedEvidence: unsupportedEvidence.sort() }),
+    ...(versions.size && { versions: [...versions].sort(compareEvidence) }),
+    ...(unsupportedEvidence.length && { unsupportedEvidence: unsupportedEvidence.sort(compareEvidence) }),
   };
 }
 
@@ -73,10 +79,10 @@ export function toItems(kev: KevEntry, osv: LiveRecord, index: number, installed
   const aliases = [...new Set([kev.cveID, ...(osv.id.startsWith('GHSA-') ? [osv.id] : []), ...(osv.aliases ?? [])])];
   return names.map((name) => {
     const evidence = evidenceFor(npm.filter((a) => a.package!.name === name), osv.missingAliases);
-    const revision = digest({ name, ...evidence, affected: evidence.affected.map((r) => JSON.stringify(r)).sort() });
+    const revision = digest({ name, ...evidence, affected: evidence.affected.map((r) => JSON.stringify(r)).sort(compareEvidence) });
     const others = names.filter((n) => n !== name);
     return {
-      feedItemId: `live-${kev.cveID}-${digest([revision, [...aliases].sort()])}`,
+      feedItemId: `live-${kev.cveID}-${digest([revision, [...aliases].sort(compareEvidence)])}`,
       revision,
       replayOffsetMin: index,
       deliveredAs: kev.cveID,

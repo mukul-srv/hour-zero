@@ -88,7 +88,7 @@ To resume your own interrupted replay, repeat its command with the same `--run-i
 
 Explore five synthetic incidents, review a proposed backport, and see why two changes stay blocked. Try Slack, Teams and Jira previews without connecting any accounts. Decisions live only in your browser tab. The separate scan panel shows verified totals from the root npm lockfile on `main`, not the fictional incidents.
 
-To try the [static demo](demo/index.html) locally, serve only the `demo` directory with `python -m http.server 8000 --bind 127.0.0.1 --directory demo` and open the address printed by Python. Scan totals are unavailable locally unless you supply `metrics.json`; the hosted monitor generates it after each complete assessment.
+The [landing page](demo/index.html) compares a merged fix with one held for review. Choose **Try the scanner** or bookmark [First Light](demo/dashboard.html) directly. To run it locally, serve only the `demo` directory with `python -m http.server 8000 --bind 127.0.0.1 --directory demo` and open the address printed by Python. Scan totals are unavailable locally unless you supply `metrics.json`; the hosted monitor generates it after each complete assessment.
 
 Operator tools: [verified backports](docs/platform-remediation.md) · [GitHub review check](docs/review-check.md) · [draft reporting clocks](docs/platform-deadlines.md) · [scope and limits](docs/STATUS.md)
 

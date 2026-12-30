@@ -11,7 +11,22 @@ import type { LedgerEntry } from '../src/contracts/types.js';
 import { verifyLedger } from '../src/ledger/verify.js';
 import { loadSeed } from '../src/seed.js';
 import { git } from '../src/sample/git.js';
+import { approveSample } from './gate-fixture.js';
 import { buildSampleRepo, tmp } from './helpers.js';
+
+// This restart drill fakes the Docker CLI in the child and its effect threads, not the gate.
+const DOCKER = `
+import cp from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
+const spawn = cp.spawnSync;
+let baseline;
+cp.spawnSync = (bin, args, ...rest) => {
+  if (!bin.endsWith('/docker')) return spawn(bin, args, ...rest);
+  if (args[0] === 'run') baseline ??= args[args.indexOf('--name') + 1];
+  const broken = args[0] === 'exec' && args.includes(baseline) && args.at(-1) === 'repair.js';
+  return { status: broken ? 10 : 0, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) };
+};
+syncBuiltinESMExports();`;
 
 /** Keeps PRs as files. The first `pr $HANG` has its effect and then does not answer. */
 const GH = `#!/bin/sh
@@ -22,7 +37,15 @@ while [ $# -gt 0 ]; do [ "$1" = --head ] && head="$2"; shift; done
 open() { for f in *.branch; do [ -f "$f" ] && [ ! -f "\${f%.branch}.merged" ] && [ "$(cat "$f")" = "$head" ] && echo "https://github.com/o/s/pull/\${f%.branch}"; done; }
 case "$verb" in
   list) open ;;
-  view) [ -f "$pr.merged" ] && echo MERGED || echo OPEN ;;
+  view)
+    branch=$(cat "$pr.branch") || exit 1
+    sha=$(git -C "$HZ_SAMPLE_DIR" rev-parse "$branch") || exit 1
+    base=$(git -C "$HZ_SAMPLE_DIR" rev-parse release/1.0) || exit 1
+    state=OPEN draft=true
+    [ -f "$pr.merged" ] && state=MERGED
+    [ -f "$pr.ready" ] && draft=false
+    echo "{\\"url\\":\\"https://github.com/o/s/pull/$pr\\",\\"headRefName\\":\\"$branch\\",\\"headRefOid\\":\\"$sha\\",\\"baseRefName\\":\\"release/1.0\\",\\"baseRefOid\\":\\"$base\\",\\"state\\":\\"$state\\",\\"isCrossRepository\\":false,\\"isDraft\\":$draft}" ;;
+  ready) touch "$pr.ready" ;;
   create)
     [ -n "$(open)" ] && echo "REPEATED create $head" >> gh.log
     n=$(($(ls | grep -c 'branch$') + 1))
@@ -39,6 +62,7 @@ exit 0
 describe.skipIf(!process.env['HZ_STEPWELL_URL'] || process.platform === 'win32')('Stepwell: kill -9 while GitHub acts, then restart', () => {
   it.each(['create', 'merge'])('does not repeat a pr %s that had its effect', async (hang) => {
     const repo = buildSampleRepo();
+    approveSample(repo);
     const origin = join(tmp(), 'origin.git');
     git(tmp(), ['init', '-q', '--bare', origin]);
     git(repo, ['remote', 'add', 'origin', origin]);
@@ -46,6 +70,7 @@ describe.skipIf(!process.env['HZ_STEPWELL_URL'] || process.platform === 'win32')
     const bin = join(tmp(), 'bin');
     mkdirSync(bin);
     writeFileSync(join(bin, 'gh'), GH);
+    writeFileSync(join(bin, 'docker.mjs'), DOCKER);
     chmodSync(join(bin, 'gh'), 0o755);
 
     // SonarQube that has analysed the head of every PR and found nothing.
@@ -66,6 +91,8 @@ describe.skipIf(!process.env['HZ_STEPWELL_URL'] || process.platform === 'win32')
       PATH: `${bin}:${process.env['PATH'] ?? ''}`,
       HANG: hang,
       HZ_PUBLISH: '1',
+      HZ_AUTO_MERGE: '1',
+      SAMPLE_REPO: 'o/s',
       HZ_SAMPLE_DIR: repo,
       HZ_WORK_DIR: join(tmp(), 'work'),
       SONAR_TOKEN: 't0k',
@@ -73,7 +100,7 @@ describe.skipIf(!process.env['HZ_STEPWELL_URL'] || process.platform === 'win32')
       SONAR_HOST_URL: `http://127.0.0.1:${(sonar.address() as AddressInfo).port}`,
     };
     const start = (): ChildProcess =>
-      spawn(process.execPath, ['--import', 'tsx', 'src/index.ts', 'replay', '--runs-dir', runs, '--run-id', 'publish', '--speedup', '100000'], { cwd: ROOT, env, stdio: ['ignore', 'ignore', 'inherit'] });
+      spawn(process.execPath, ['--import', join(bin, 'docker.mjs'), '--import', 'tsx', 'src/index.ts', 'replay', '--runs-dir', runs, '--run-id', 'publish', '--speedup', '100000'], { cwd: ROOT, env, stdio: ['ignore', 'ignore', 'inherit'] });
     try {
       const first = start();
       const exited = new Promise((r) => first.once('exit', r));
@@ -93,7 +120,7 @@ describe.skipIf(!process.env['HZ_STEPWELL_URL'] || process.platform === 'win32')
 
     expect(existsSync(join(runDir, 'stepwell.json'))).toBe(true);
     const calls = readFileSync(join(bin, 'gh.log'), 'utf8');
-    expect(calls).toMatch(/^pr merge/m);
+    expect(calls.match(/^pr merge .* --match-head-commit [0-9a-f]{40}/gm)).toHaveLength(1);
     expect(calls).not.toContain('REPEATED');
     const ledger = join(runDir, 'ledger.jsonl');
     expect(verifyLedger(ledger).ok).toBe(true);

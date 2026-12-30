@@ -40,8 +40,8 @@ it.each(Object.entries(pages))('hashes the inline script and style of the %s and
   expect(page).not.toContain('data-theme="');
 });
 
-it('keeps the demo policy free of inline code and loads the theme before the styles', () => {
-  const html = readFileSync('demo/index.html', 'utf8');
+it.each(['index', 'dashboard'])('keeps %s free of inline code and loads the theme before the styles', name => {
+  const html = readFileSync(`demo/${name}.html`, 'utf8');
   expect(html).toContain("script-src 'self';");
   expect(html).not.toMatch(/unsafe-inline|<script>|<style|style=/);
   expect(html).toContain('<script src="./ui.js"></script>');

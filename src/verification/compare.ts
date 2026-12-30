@@ -3,22 +3,26 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { inventory, isManifest } from '../platform/inventory.js';
 import { verify, type Check } from './engine.js';
 import { createRunner } from './runner.js';
 
 const gitBin = process.platform === 'win32' ? 'C:/Program Files/Git/cmd/git.exe' : '/usr/bin/git';
-const gitFlags = ['--no-replace-objects', '--no-optional-locks'];
+const gitFlags = ['--no-replace-objects', '--no-optional-locks', '--no-lazy-fetch'];
 const unsafePart = /^(?:\.git|\.hg|\.svn|git~1|(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\..*)?)$|[. ]$/i;
 
-function snapshot(cwd: string, root: string) {
+function snapshot(cwd: string, root: string, branch?: string) {
   const git = (...args: string[]) => execFileSync(gitBin, [...gitFlags, ...args], {
     cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: 30_000,
   });
-  if (git('rev-parse', '--show-prefix').trim() || git('status', '--porcelain', '--untracked-files=all', '--ignored')) {
+  // A crew comparison reads committed branch objects directly, never a target working tree.
+  if (git('rev-parse', '--show-prefix').trim() || (!branch && git('status', '--porcelain', '--untracked-files=all', '--ignored'))) {
     throw new Error('Use a clean, dedicated checkout without ignored files');
   }
-  const revision = git('rev-parse', '--verify', 'HEAD^{commit}').trim();
+  const ref = branch ? `refs/heads/${branch}` : 'HEAD';
+  if (branch) git('check-ref-format', ref);
+  const revision = git('rev-parse', '--verify', `${ref}^{commit}`).trim();
   const files = new Map<string, string>();
   for (const entry of git('ls-tree', '-rz', revision).split('\0').filter(Boolean)) {
     const [metadata, path, ...extra] = entry.split('\t');
@@ -62,6 +66,46 @@ function confirmPin(root: string, dependency: Dependency, expected: string) {
   }
 }
 
+// Inventory coalesces identical components. Count installation paths too, including aliases.
+type Manifest = { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+type Install = Manifest & { name?: string; version?: string; link?: boolean };
+function checkedManifest(tree: ReturnType<typeof snapshot>, name: string, expected: string) {
+  if ([...tree.files.keys()].some(path => path !== 'package-lock.json' && /(?:^|\/)(?:package-lock|npm-shrinkwrap)\.json$/i.test(path))) {
+    throw new Error('Multiple npm locks require review');
+  }
+  const manifest = JSON.parse(readFileSync(join(tree.root, 'package.json'), 'utf8')) as Manifest;
+  const lock = JSON.parse(readFileSync(join(tree.root, 'package-lock.json'), 'utf8')) as {
+    lockfileVersion: number; packages: Record<string, Install>;
+  };
+  const key = `node_modules/${name}`;
+  const entries = Object.entries(lock.packages).filter(([path, item]) =>
+    path === key || path.endsWith(`/${key}`) || item.name === name);
+  const direct = lock.packages[key];
+  if (![2, 3].includes(lock.lockfileVersion) || entries.length !== 1 || direct?.version !== expected || direct.link ||
+      (direct.name !== undefined && direct.name !== name)) throw new Error('Expected one direct npm installation');
+  const fields = ['dependencies', 'devDependencies'] as const;
+  const field = fields.find(f => manifest[f]?.[name] === expected);
+  if (!field || lock.packages['']?.[field]?.[name] !== expected ||
+      fields.some(f => f !== field && (manifest[f]?.[name] !== undefined || lock.packages['']?.[f]?.[name] !== undefined))) {
+    throw new Error('Inconsistent npm pin');
+  }
+  delete manifest[field]![name];
+  return { manifest, field };
+}
+
+function confirmUpgrade(before: ReturnType<typeof snapshot>, after: ReturnType<typeof snapshot>, { dependency, changed }: ReturnType<typeof plan>['evidence']) {
+  if (dependency?.path !== 'package-lock.json' || changed.length !== 2 || !changed.includes('package.json')) {
+    throw new Error('Expected only a reviewed npm pin change');
+  }
+  const { name, from, to } = dependency;
+  const stable = /^(?:0|[1-9]\d{0,8})(?:\.(?:0|[1-9]\d{0,8})){2}$/;
+  if (![from, to].every(v => stable.test(v)) || from.split('.')[0] !== to.split('.')[0] ||
+      from.localeCompare(to, 'en', { numeric: true }) >= 0 ||
+      !isDeepStrictEqual(checkedManifest(before, name, from), checkedManifest(after, name, to))) {
+    throw new Error('Only a same-major pin upgrade is eligible');
+  }
+}
+
 // Only the trusted base chooses commands, image and the exact files a candidate may change.
 function plan(before: ReturnType<typeof snapshot>, after: ReturnType<typeof snapshot>) {
   const base = before.root;
@@ -98,12 +142,18 @@ function plan(before: ReturnType<typeof snapshot>, after: ReturnType<typeof snap
   return { evidence, checks: config.checks };
 }
 
-function withSnapshots<T>(base: string, candidate: string, use: (review: ReturnType<typeof plan>, left: string, right: string) => T) {
+function withSnapshots<T>(base: string, candidate: string, use: (review: ReturnType<typeof plan>, left: string, right: string) => T,
+  branches?: { baseline: string; candidate: string }) {
   const stage = mkdtempSync(join(tmpdir(), 'hz-compare-'));
   try {
-    const before = snapshot(base, join(stage, 'baseline'));
-    const after = snapshot(candidate, join(stage, 'candidate'));
-    return use(plan(before, after), before.root, after.root);
+    const before = snapshot(base, join(stage, 'baseline'), branches?.baseline);
+    const after = snapshot(candidate, join(stage, 'candidate'), branches?.candidate);
+    const review = plan(before, after);
+    if (branches) {
+      execFileSync(gitBin, [...gitFlags, 'merge-base', '--is-ancestor', before.revision, after.revision], { cwd: base, timeout: 30_000 });
+      confirmUpgrade(before, after, review.evidence);
+    }
+    return use(review, before.root, after.root);
   } finally { rmSync(stage, { recursive: true, force: true }); }
 }
 
@@ -111,11 +161,17 @@ export function comparisonPlan(base: string, candidate: string) {
   return withSnapshots(base, candidate, review => review);
 }
 
+function runComparison({ evidence, checks }: ReturnType<typeof plan>, left: string, right: string) {
+  const run = createRunner(left, right, evidence.image);
+  try {
+    return { ...evidence, ...verify(checks, run) };
+  } finally { run.close(); }
+}
+
 export function compare(base: string, candidate: string) {
-  return withSnapshots(base, candidate, ({ evidence, checks }, left, right) => {
-    const run = createRunner(left, right, evidence.image);
-    try {
-      return { ...evidence, ...verify(checks, run) };
-    } finally { run.close(); }
-  });
+  return withSnapshots(base, candidate, runComparison);
+}
+
+export function compareUpgrade(repo: string, baseline: string, candidate: string) {
+  return withSnapshots(repo, repo, runComparison, { baseline, candidate });
 }

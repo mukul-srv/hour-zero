@@ -53,6 +53,19 @@ The drill stops a real crew process mid-job and lets the supervisor restart it w
 
 To resume your own interrupted replay, repeat its command with the same `--run-id`. Choose a fresh ID to start over. **Never reuse `unattended-2`** or publish another replay to the sample release branches: the run already changed them.
 
+## Choose a mode
+
+`replay` changes the feed, **not** write permissions. The CLI prints the mode before processing. Start with a fresh run ID and no credentials.
+
+| Mode | Data and permissions | Execution and output |
+| --- | --- | --- |
+| Fixture replay | Saved deliveries, no `HZ_SAMPLE_DIR` | Local simulation, ledger and morning reports |
+| Live crew | Public KEV and OSV reads; same write settings as replay | Package revisions share an advisory clock. Check `live-coverage.json` and the report before clearing a release. |
+| Checkout | `HZ_SAMPLE_DIR` set, publishing off | Git and optional fixer tools run on the host and can modify local branches and worktrees. |
+| Publish | `HZ_PUBLISH=1` and authenticated GitHub CLI | Pushes branches and opens drafts. Merging also requires `HZ_AUTO_MERGE=1`, Sonar and the [isolated verification policy](docs/VERIFICATION.md#release-crew-merge-policy). |
+| Stepwell | Engine URL and token when required | Same crew permissions; replay uses frozen input. Start a new run for a new feed snapshot. |
+| Platform | Synthetic pilot or configured targets and catalog | Separate state directories. Local evidence and review only unless production delivery is explicitly requested. |
+
 ## How the crew works
 
 ![Watcher records awareness, Archaeologist checks releases, Fixer asks Tirion for a patch, and Verifier checks tests, SonarQube and review policy. Scribe reports both merges and holds.](docs/crew.svg)
@@ -75,7 +88,7 @@ To resume your own interrupted replay, repeat its command with the same `--run-i
 
 Explore five synthetic incidents, review a proposed backport, and see why two changes stay blocked. Try Slack, Teams and Jira previews without connecting any accounts. Decisions live only in your browser tab. The separate scan panel shows verified totals from the root npm lockfile on `main`, not the fictional incidents.
 
-To try the [static demo](demo/index.html) locally, serve only the `demo` directory with `python -m http.server 8000 --bind 127.0.0.1 --directory demo` and open the address printed by Python. Scan totals are unavailable locally unless you supply `metrics.json`; the hosted monitor generates it after each complete assessment.
+The [landing page](demo/index.html) compares a merged fix with one held for review. Choose **Try the scanner** or bookmark [First Light](demo/dashboard.html) directly. To run it locally, serve only the `demo` directory with `python -m http.server 8000 --bind 127.0.0.1 --directory demo` and open the address printed by Python. Scan totals are unavailable locally unless you supply `metrics.json`; the hosted monitor generates it after each complete assessment.
 
 Operator tools: [verified backports](docs/platform-remediation.md) · [GitHub review check](docs/review-check.md) · [draft reporting clocks](docs/platform-deadlines.md) · [scope and limits](docs/STATUS.md)
 
@@ -109,7 +122,7 @@ Start from [.env.example](.env.example). The supervisor reads `.env`; for direct
 1. **Local review:** start Ollama with `qwen2.5:3b` available and set `HZ_OMEGA_MODEL=qwen2.5:3b`. Run `npm run start -- replay` with a fresh run ID. Look for `note` entries in the ledger. `HZ_OMEGA_HANDOFF=model` enables experimental model-selected routing, which proved less reliable than fixed order.
 2. **Real repository:** use a disposable clone you control with the expected tags and release branches. `bash scripts/build-sample-repo.sh ../hour-zero-sample-app` builds a local sample. Set `HZ_SAMPLE_DIR` to its absolute path and optionally `HZ_WORK_DIR` for worktrees. Never install dependencies from the sample lockfiles.
 3. **Real edits:** install Tirion, set `HZ_TIRION=real` and point `HZ_TIRION_BIN` at the executable. The default provider/model is `ollama` / `qwen2.5:3b`; override with `HZ_TIRION_PROVIDER` and `HZ_TIRION_MODEL`. The optional 7B rung requires `OLLAMA_CONTEXT_LENGTH=4096` and measured `HZ_FIXER_7B_TPS` of at least 8. Groq was not used in the shift.
-4. **Publishing changes a repository.** Only on your own test remote, authenticate `gh`, configure SonarQube PR analysis, set `SONAR_TOKEN` and `SONAR_SAMPLE_PROJECT_KEY`, then opt in with `HZ_PUBLISH=1`. This permits pushes, draft PRs and eligible merges. Configure `HZ_SONAR_WAIT_MS` and `HZ_SONAR_POLL_MS` for asynchronous analysis; the default is a single read.
+4. **Publishing changes a repository.** Only on your own test remote, authenticate `gh` and set `HZ_PUBLISH=1` for pushes and draft PRs. Real targets remain proposal-only, including on resume. Merging additionally requires the [explicit, repository-bound verification policy](docs/VERIFICATION.md#release-crew-merge-policy); the historical sample has no such policy.
 
 </details>
 

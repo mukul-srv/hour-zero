@@ -7,6 +7,7 @@ import { resolveBin } from './bin.js';
 import { readTree, type TreeFile } from './git.js';
 
 export interface LockPackage {
+  name?: string; // npm aliases can install a package under a different path
   version?: string;
   dev?: boolean;
   devOptional?: boolean;
@@ -59,7 +60,11 @@ export function gitSource(repoDir: string): LockfileSource {
       const commit = git(repoDir, ['rev-parse', '--verify', `${tag}^{commit}`])?.trim();
       const text = commit === undefined ? undefined : git(repoDir, ['show', `${commit}:package-lock.json`]);
       if (commit === undefined || text === undefined) return undefined;
-      return { lock: JSON.parse(text) as Lockfile, lockfilePath: 'package-lock.json', commit };
+      try {
+        return { lock: JSON.parse(text) as Lockfile, lockfilePath: 'package-lock.json', commit };
+      } catch {
+        return undefined;
+      }
     },
   };
 }

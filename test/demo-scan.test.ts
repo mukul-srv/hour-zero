@@ -113,10 +113,10 @@ it('puts untrusted advisory text in textContent, escapes it in Markdown and link
 });
 
 it('publishes every scanner file, allows only OSV and states real run numbers', () => {
-  const html = readFileSync('demo/index.html', 'utf8');
+  const html = readFileSync('demo/dashboard.html', 'utf8');
   expect(html).toContain("connect-src 'self' https://api.osv.dev;");
   const workflow = readFileSync('.github/workflows/monitor.yml', 'utf8');
-  for (const file of ['scan.js', 'example-lock.json']) expect(workflow).toContain(` ${file} `);
+  for (const file of ['index.html', 'dashboard.html', 'landing.css', 'landing.js', 'scan.js', 'example-lock.json']) expect(workflow).toContain(` ${file} `);
   const ledger = readFileSync('runs/unattended-2/ledger.jsonl', 'utf8').trim().split('\n').map(line => JSON.parse(line));
   const of = (type: string) => ledger.filter(entry => entry.type === type);
   expect([ledger.length, of('awareness').length, of('exposure').length, of('gate').length, of('merge').length]).toEqual([103, 9, 27, 5, 4]);

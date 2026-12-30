@@ -2,13 +2,11 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { loadConfig, ROOT } from './config.js';
-import { installsOf } from './crew/archaeologist.js';
 import { writeReport } from './crew/scribe.js';
 import { Ledger } from './ledger/chain.js';
 import { verifyLedger } from './ledger/verify.js';
-import { describeScan, liveItems, SCAN_LIMIT } from './feed/live.js';
+import { describeScan, liveItems } from './feed/live.js';
 import { reason } from './feed/osv.js';
-import { defaultSource } from './sample/source.js';
 import { loadSeed } from './seed.js';
 
 function parseArgs(argv: string[]): { cmd: string; flags: Record<string, string>; rest: string[] } {
@@ -37,14 +35,15 @@ async function main(): Promise<number> {
   switch (cmd) {
     case 'start':
     case 'replay': {
-      const env = { ...process.env, ...(flags['speedup'] === undefined ? {} : { HZ_REPLAY_SPEEDUP: flags['speedup'] }), ...(cmd === 'replay' ? { HZ_MODE: 'replay' } : {}) };
+      const env: NodeJS.ProcessEnv = { ...process.env, ...(flags['speedup'] === undefined ? {} : { HZ_REPLAY_SPEEDUP: flags['speedup'] }), ...(cmd === 'replay' ? { HZ_MODE: 'replay' } : {}) };
       const config = loadConfig(ROOT, env);
+      const writes = !env.HZ_SAMPLE_DIR ? 'simulated' : env.HZ_PUBLISH !== '1' ? 'local branches' : env.HZ_AUTO_MERGE === '1' ? 'draft PRs and gated merges' : 'draft PRs only';
+      console.log(`Mode: ${config.mode}; fixes: ${writes}; execution: ${env.HZ_STEPWELL_URL ? 'Stepwell' : 'local'}`);
       const seed = loadSeed();
       if (config.mode === 'live') {
-        const source = defaultSource(env);
-        const installed = (name: string): boolean => config.tags.some((tag) => installsOf(source.read(tag)?.lock.packages ?? {}, name).length > 0);
         try {
-          const scan = await liveItems(SCAN_LIMIT, installed);
+          const scan = await liveItems(undefined, undefined, runDir);
+          seed.coverage = scan.coverage;
           for (const line of describeScan(scan)) console.log(line);
           seed.items = scan.items;
         } catch (e) {

@@ -4,117 +4,72 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; font-src 'self'; script-src 'self'; connect-src 'self' https://api.osv.dev; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>First Light · Hour Zero</title>
+  <title>Hour Zero · Overnight dependency fixes</title>
+  <meta name="description" content="Check an npm lockfile for known vulnerabilities and see how Hour Zero tested and merged dependency fixes overnight.">
   <link rel="preload" href="./fonts/sofia.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./fonts/sofia-x.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="./landing.js"></script>
   <script src="./ui.js"></script>
   <link rel="stylesheet" href="./ui.css">
   <link rel="stylesheet" href="./style.css">
-  <script defer src="./app.js"></script>
-  <script defer src="./scan.js"></script>
+  <link rel="stylesheet" href="./landing.css">
 </head>
 <body>
-    <header class="top">
-      <span class="brand">
-        <svg aria-hidden="true" width="36" height="30" viewBox="0 0 42 32" fill="none" stroke="currentColor" stroke-width="3">
-          <path d="M2 22h38M8 27h26M15 31h12M10 22a11 11 0 0 1 22 0M21 1v6M7 7l4 4m24-4-4 4"/>
-        </svg>Hour Zero
-      </span>
-      <span>First Light</span>
-      <button class="theme" type="button" aria-pressed="false" aria-label="Dark theme" title="Dark theme" hidden><i aria-hidden="true"></i><span aria-hidden="true">Dark</span></button>
-    </header>
-    <div class="say">
-      <h1>Check your dependencies</h1>
-      <p>Paste or drop an npm lockfile to see its known vulnerabilities and fixed versions.</p>
-    </div>
+  <header class="top">
+    <span class="brand">
+      <svg aria-hidden="true" width="36" height="30" viewBox="0 0 42 32" fill="none" stroke="currentColor" stroke-width="3">
+        <path d="M2 22h38M8 27h26M15 31h12M10 22a11 11 0 0 1 22 0M21 1v6M7 7l4 4m24-4-4 4"/>
+      </svg>Hour Zero
+    </span>
+    <a class="home" href="#setup">Setup</a>
+    <button class="theme" type="button" aria-pressed="false" aria-label="Dark theme" title="Dark theme" hidden><i aria-hidden="true"></i><span aria-hidden="true">Dark</span></button>
+  </header>
   <main>
-    <section id="scanner" aria-labelledby="scanner-title">
-      <h2 id="scanner-title" class="sr">Dependency scanner</h2>
-      <p class="privacy">Package names and versions go to <a href="https://osv.dev" rel="noreferrer">OSV.dev</a>, which then returns the matching advisories. Nothing else leaves your browser. Private registry, workspace, file and git dependencies are not sent; a lockfile entry with no source URL is treated as public.</p>
-      <label for="scan-input">package-lock.json (v1, v2, v3) or package.json, up to 10 MB. Paste it, or drop the file here.</label>
-      <textarea id="scan-input" rows="7" spellcheck="false" autocomplete="off" disabled></textarea>
-      <p class="hint">package.json lists ranges, not exact versions: only exact ones are checked. It also does not say where a package comes from, so a private package pinned to an exact version would be sent by name.</p>
-      <div class="actions">
-        <button id="scan-run" type="button" disabled>Scan</button>
-        <button id="scan-example" type="button" disabled>Try an example</button>
-        <label class="file">Choose file <input id="scan-file" type="file" accept=".json,application/json" disabled></label>
+    <div class="say">
+      <h1>Fix vulnerable dependencies overnight.</h1>
+      <div class="intro">
+        <p>Hour Zero finds affected releases, tests patches and merges the fixes your release policy allows.</p>
+        <a class="go" href="./dashboard.html">Try the scanner <span aria-hidden="true">→</span></a>
+        <p>Check your npm lockfile or try an example.</p>
       </div>
-      <p id="scan-status" role="status"></p>
-      <div id="scan-results"></div>
-    </section>
-    <section id="evidence" aria-labelledby="evidence-title">
-      <h2 id="evidence-title">A real overnight run</h2>
-      <p>On 23 December 2026, Hour Zero replayed historical CISA KEV and OSV advisories against three releases of a sample app. The advisories were replayed; the pull requests, checks and merges were real.</p>
-      <dl>
-        <div><dt>Run time</dt><dd>6 h 50 min</dd></div>
-        <div><dt>Advisories</dt><dd>9 (10 deliveries)</dd></div>
-        <div><dt>Release checks</dt><dd>27</dd></div>
-        <div><dt>Ledger entries</dt><dd>103</dd></div>
-      </dl>
-      <p>Five fix pull requests passed tests and SonarQube. Four were merged and one was held by release policy.</p>
-      <ul class="prs">
-          <li data-state="merged"><a href="https://github.com/mukul-srv/hour-zero-sample-app/pull/7" rel="noreferrer">PR #7</a> <span>systeminformation · v1.0</span> <strong>Merged</strong></li>
-          <li data-state="merged"><a href="https://github.com/mukul-srv/hour-zero-sample-app/pull/8" rel="noreferrer">PR #8</a> <span>vite · v1.0</span> <strong>Merged</strong></li>
-          <li data-state="merged"><a href="https://github.com/mukul-srv/hour-zero-sample-app/pull/9" rel="noreferrer">PR #9</a> <span>vite · v1.1</span> <strong>Merged</strong></li>
-          <li data-state="held"><a href="https://github.com/mukul-srv/hour-zero-sample-app/pull/10" rel="noreferrer">PR #10</a> <span>vite · v1.0 · major version bump, no backport</span> <strong>Left for a human</strong></li>
-          <li data-state="merged"><a href="https://github.com/mukul-srv/hour-zero-sample-app/pull/11" rel="noreferrer">PR #11</a> <span>vite · v1.1</span> <strong>Merged</strong></li>
-      </ul>
-      <p class="links"><a href="https://github.com/mukul-srv/hour-zero/blob/main/runs/unattended-2/morning-report.md" rel="noreferrer">Morning report</a> <a href="https://github.com/mukul-srv/hour-zero/blob/main/runs/unattended-2/ledger.jsonl" rel="noreferrer">Hash-chained ledger</a></p>
-    </section>
-    <div class="say sim-head">
-      <p class="tag">Simulation</p>
-      <h2 id="verdict">Five invented incidents</h2>
-      <p>A walkthrough of the review step with made-up packages. Approve and Reject only change labels. Nothing gets sent, published or merged.</p>
     </div>
-  <noscript>Enable JavaScript to scan a lockfile and to review the five simulated incidents.</noscript>
-    <div class="sim" hidden>
-    <section aria-labelledby="queue-title">
-      <div class="bar">
-        <h2 id="queue-title">Review queue</h2>
-        <button id="reset" type="button">Reset demo</button>
+    <section aria-labelledby="run-title">
+      <div class="run">
+        <h2 id="run-title">One night, two Vite fixes</h2>
+        <p>We replayed historical advisories against a sample app. Both pull requests passed tests and SonarQube.</p>
       </div>
-      <p id="counts"></p>
-      <div id="queue"></div>
+      <div class="decisions">
+        <a class="slab" href="https://github.com/mukul-srv/hour-zero-sample-app/pull/9" rel="noreferrer">
+          <span>Release 1.1</span><span class="pr">PR #9 ↗</span>
+          <strong><svg aria-hidden="true" viewBox="0 0 60 60"><path d="M5 30l17 17L55 12"/></svg>Merged</strong>
+          <span>The patch met release policy. Hour Zero merged it automatically.</span>
+        </a>
+        <a class="slab held" href="https://github.com/mukul-srv/hour-zero-sample-app/pull/10" rel="noreferrer">
+          <span>Release 1.0</span><span class="pr">PR #10 ↗</span>
+          <strong><svg aria-hidden="true" viewBox="0 0 60 60"><path d="M18 5v50M42 5v50"/></svg>Held for review</strong>
+          <span>Vite had no backport. Only a maintainer could approve the major upgrade.</span>
+        </a>
+      </div>
+      <div class="results">
+        <p>In 6 h 50 min, five fixes passed and four merged.</p>
+        <a href="./dashboard.html#evidence">See the full overnight run →</a>
+      </div>
     </section>
-    <article aria-labelledby="component">
-      <h2 id="component" tabindex="-1"></h2>
-      <p id="source"></p>
-      <p id="summary"></p>
-      <div class="change">
-        <h3 id="proposal"></h3>
-        <p id="reason"></p>
-        <div class="actions">
-          <button id="approve" type="button">Approve</button>
-          <button id="reject" type="button">Reject</button>
-          <strong id="state" tabindex="-1"></strong>
-        </div>
-      </div>
-      <h3>Incident timeline</h3>
-      <ol id="timeline"></ol>
-      <div class="bar">
-        <h3>Simulated notification</h3>
-        <div id="channels" role="group" aria-label="Notification preview">
-          <button type="button" aria-pressed="true">Slack</button>
-          <button type="button" aria-pressed="false">Teams</button>
-          <button type="button" aria-pressed="false">Jira</button>
-        </div>
-      </div>
-      <p id="preview" aria-live="polite"></p>
-    </article>
-    <p class="sr" role="status" id="announcement"></p>
-    </div>
-  </main>
-  <footer>
-    <div class="bar">
+    <section id="setup" aria-labelledby="setup-title">
       <div>
-        <h2>Real scan metrics</h2>
-        <p>GitHub Actions totals, separate from the demo.</p>
+        <h2 id="setup-title">Replay it locally</h2>
+        <p>Use Node.js 22.18+ in a fresh clone. The replay simulates fixes and checks without a GitHub account or AI model. It publishes nothing.</p>
+        <a href="https://github.com/mukul-srv/hour-zero#quickstart" rel="noreferrer">Quickstart on GitHub ↗</a>
       </div>
-      <div id="metrics" role="status">
-        <p id="stats">Scan metrics unavailable.</p>
-        <a id="run" hidden rel="noreferrer">View workflow run</a>
+      <div>
+        <pre tabindex="0" role="region" aria-label="Local replay commands"><code>git clone https://github.com/mukul-srv/hour-zero.git
+cd hour-zero
+npm ci --ignore-scripts
+npm run start -- verify-ledger runs/unattended-2/ledger.jsonl
+npm run start -- replay --speedup 600 --run-id quickstart</code></pre>
+        <p>After about 40 seconds, open <code>runs/quickstart/morning-report.html</code>.</p>
       </div>
-    </div>
-  </footer>
+    </section>
+  </main>
 </body>
 </html>

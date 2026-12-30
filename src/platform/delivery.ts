@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, rename, rmdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { load } from './evidence.js';
 import type { Case, Report } from './types.js';
 
 interface Target {
@@ -63,12 +64,19 @@ function destination(name: string, env: NodeJS.ProcessEnv, dashboard: string): T
 
 const digest = (values: unknown[]) => createHash('sha256').update(JSON.stringify(values)).digest('hex');
 
+export const caseReference = (item: Case) => digest([item.key]).slice(0, 12);
+
+export function isProduction(report: Report): boolean {
+  return (report.scope === 'Live OSV lookup' || report.scope === 'Local advisory catalog only') &&
+    !report.assessments.some(a => a.cases.some(c => /^PILOT-/i.test(c.id)));
+}
+
 // Never interpolate repository, package, source, advisory prose or proposal text.
 function summarize(item: Case): string {
   const id = /^(CVE-\d{4}-\d{4,12}|GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4})$/.test(item.id) ? item.id : 'Advisory';
   const action = item.proposal.status === 'review' ? 'Review proposed fix' : 'Investigate blocked fix';
   const due = new Date(item.deadline).toISOString();
-  return `Hour Zero: ${id}. ${action} by ${due}. Case ${digest([item.key]).slice(0, 12)}`;
+  return `Hour Zero: ${id}. ${action} by ${due}. Case ${caseReference(item)}`;
 }
 
 export function preview(item: Case) {
@@ -91,37 +99,67 @@ async function sent(path: string): Promise<boolean> {
   }
 }
 
-async function send(name: string, target: Target, item: Case, dir: string): Promise<string | undefined> {
-  const receipt = join(dir, digest([name, target.url, target.project, item.key]));
+const receiptId = (name: string, target: Target, item: Case) => digest([name, target.url, target.project, item.key]);
+const selected = (env: NodeJS.ProcessEnv) => new Set((env.HZ_NOTIFY_TARGETS ?? '').split(',').map(value => value.trim()));
+
+export async function reconcile(stateDir: string, id: string, outcome: string, providerConfirmed: boolean): Promise<void> {
+  if (!/^[a-f0-9]{64}$/.test(id) || !['accepted', 'not-sent'].includes(outcome)) throw new Error('Expected receipt ID and accepted or not-sent');
+  const receipt = join(stateDir, 'delivery', id);
   const pending = `${receipt}.pending`;
+  if (await sent(receipt) || !await sent(pending)) throw new Error('No unresolved receipt');
+  if (providerConfirmed !== true) throw new Error('Check the provider first, then specify --provider-confirmed');
+  if (outcome === 'accepted') return rename(pending, receipt);
+
+  const { report } = load(stateDir);
+  if (!isProduction(report)) throw new Error('Retry requires a production report');
+  for (const name of selected(process.env)) {
+    const target = destination(name, process.env, process.env.HZ_DASHBOARD_URL ?? '');
+    if (target && report.assessments.some(a => a.cases.some(item => !item.review && receiptId(name, target, item) === id))) {
+      return rmdir(pending);
+    }
+  }
+  throw new Error('Receipt does not match a current open case and configured destination');
+}
+
+async function send(name: string, target: Target, item: Case, dir: string): Promise<string | undefined> {
+  const id = receiptId(name, target, item);
+  const receipt = join(dir, id);
+  const pending = `${receipt}.pending`;
+  const uncertain = (reason: string) => `${name}: ${reason}; Case ${caseReference(item)}; reconcile ${id}`;
   if (await sent(receipt)) return;
+  if (await sent(pending)) return uncertain('pending receipt');
   await mkdir(pending);
-  let accepted = false;
+  let remove = true;
   try {
     if (await sent(receipt)) return;
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (target.authorization) headers.Authorization = target.authorization;
     const body = JSON.stringify(target.payload(summarize(item)));
+    remove = false; // From dispatch onward, only a definite rejection permits automatic retry.
     try {
       const response = await fetch(target.url, {
         method: 'POST', headers, body, redirect: 'error', signal: AbortSignal.timeout(10_000),
       });
       if (!response.ok || name !== 'slack') await response.body?.cancel().catch(() => undefined);
-      if (!response.ok) return `${name}: HTTP ${response.status}`;
-      if (name === 'slack' && (await response.text()).trim() !== 'ok') return 'slack: missing acknowledgement';
-      if (name === 'jira' && response.status !== 201) return 'jira: issue creation not confirmed';
-      accepted = true;
+      if (!response.ok) {
+        remove = [400, 401, 403, 404, 422, 429].includes(response.status);
+        return remove ? `${name}: HTTP ${response.status}` : uncertain(`HTTP ${response.status}`);
+      }
+      if (name === 'slack' && (await response.text()).trim() !== 'ok') return uncertain('missing acknowledgement');
+      if (name === 'jira' && response.status !== 201) return uncertain('issue creation not confirmed');
     } catch {
-      return `${name}: request failed or timed out`;
+      return uncertain('request failed or timed out');
     }
-    await rename(pending, receipt);
+    try { await rename(pending, receipt); }
+    catch { return uncertain('cannot save acknowledgement'); }
   } finally {
-    if (!accepted) await rmdir(pending);
+    if (remove) await rmdir(pending);
   }
 }
 
 export async function deliver(report: Report, stateDir: string, env: NodeJS.ProcessEnv): Promise<string[]> {
-  const names = new Set((env.HZ_NOTIFY_TARGETS ?? '').split(',').map(value => value.trim()));
+  if (!isProduction(report)) return ['Cannot notify from pilot, synthetic or unknown scope'];
+  const names = selected(env);
   if ([...names].some(name => !['slack', 'teams', 'jira'].includes(name))) return ['Set HZ_NOTIFY_TARGETS to slack, teams or jira'];
   const dashboard = env.HZ_DASHBOARD_URL ?? '';
   if (!/^https:\/\/[a-z0-9.-]+(?:\/[a-zA-Z0-9_/-]*)?$/.test(dashboard) || !URL.canParse(dashboard)) return ['Invalid HZ_DASHBOARD_URL'];

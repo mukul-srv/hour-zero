@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { platform } from '../src/platform/cli.js';
 import { load } from '../src/platform/evidence.js';
-import { scan } from '../src/platform/monitor.js';
+import { decide, scan } from '../src/platform/monitor.js';
 import { parseNotices } from '../src/platform/advisories.js';
 
 let root: string;
@@ -40,6 +40,12 @@ it('runs locally, exports evidence and preserves review decisions and awareness 
   await platform(['review', candidate.key, 'approved', 'operator'], root);
   await platform(['pilot'], root);
   expect(cases().find(c => c.key === candidate.key)).toMatchObject({ firstSeen: candidate.firstSeen, review: { decision: 'approved', reviewer: 'operator' } });
+  for (const file of ['sbom.cdx.json', 'regulatory-draft.json']) {
+    const text = readFileSync(join(latest(), file), 'utf8');
+    expect(text).not.toMatch(/operator|approved|reviewer/);
+    expect(text).toContain('local-manifests');
+  }
+  expect(readFileSync(join(latest(), 'dashboard.html'), 'utf8')).toContain('not release authorization');
   expect(latest()).not.toBe(dir);
   await platform(['verify'], root);
   expect(fetch).not.toHaveBeenCalled();
@@ -77,6 +83,15 @@ it('blocks a proposed version with a matching advisory and resets approval on ch
   const next = (await scan(options, history)).assessments[0]!.cases[0]!;
   expect(next.proposal.status).toBe('review');
   expect(next.key).not.toBe(first.key);
+  const reviewed = await scan(options, history);
+  decide(reviewed, history, next.key, 'approved', 'operator');
+  const pinned = { ...options, targets: [{ ...options.targets[0]!, manifestSha256: next.revision }] };
+  expect((await scan(pinned, history)).assessments[0]?.provenance).toBe('local-manifests-pinned');
+  writeFileSync(join(root, 'requirements.txt'), '# changed\nsample==1.0.0\n');
+  await expect(scan(pinned, history)).rejects.toThrow('digest mismatch');
+  const changed = await scan(options, history);
+  expect(changed.assessments[0]!.cases[0]!.review).toBeUndefined();
+  expect(() => decide(changed, history, next.key, 'approved', 'operator')).toThrow('stale');
   expect(next.firstSeen).toBe(first.firstSeen);
   writeFileSync(join(root, 'requirements.txt'), '--index-url https://user:private@registry.invalid/\nsample==1.0.0\n');
   const sensitive = (await scan(options, history)).assessments[0]!.cases[0]!;

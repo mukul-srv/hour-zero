@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
+import { existsSync, readFileSync } from 'node:fs';
+import { exclusive } from '../state/exclusive.js';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -7,12 +7,13 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { parseNotices } from './advisories.js';
 import { dashboard } from './dashboard.js';
 import { draftDeadlines } from './deadlines.js';
-import { deliver, preview } from './delivery.js';
+import { deliver, isProduction, preview, reconcile } from './delivery.js';
 import { load, save, type Bundle } from './evidence.js';
 import { decide, digest, scan, type MonitorOptions } from './monitor.js';
 import { validateTarget, type Target } from './snapshot.js';
 
 const usage = `npm run platform -- pilot | preview | verify | review KEY approved|rejected REVIEWER | notify --send
+  reconcile RECEIPT accepted|not-sent --provider-confirmed
   deadlines --awareness ISO [--measure ISO]
   scan --targets FILE [--catalog FILE] [--github] [--osv] [--every SECONDS]
   HZ_PLATFORM_DIR defaults to work/platform. No external access without explicit flags.`;
@@ -38,21 +39,13 @@ function optionsFor(file: string, catalog: string | undefined, live: boolean, gi
 
 const pilotOptions = () => optionsFor('fixtures/platform/targets.json', 'fixtures/platform/advisories.json', false, false);
 
-async function refresh(root: string, options: MonitorOptions): Promise<Bundle> {
+async function refresh(root: string, options: MonitorOptions, pilot: boolean): Promise<Bundle> {
   const source = `${options.live ? 'OSV' : 'offline'} / catalog SHA-256 ${digest(JSON.stringify(options.catalog))}`;
-  const history = existsSync(join(root, 'latest.json')) ? load(root).history : { firstSeen: {}, reviews: {} };
+  const previous = existsSync(join(root, 'latest.json')) ? load(root) : undefined;
+  if (previous && isProduction(previous.report) === pilot) throw new Error('Use separate HZ_PLATFORM_DIR values for pilot and production');
+  const history = previous?.history ?? { firstSeen: {}, reviews: {} };
   const report = await scan(options, history);
   return { source, report, history };
-}
-
-async function exclusive(root: string, operation: () => Promise<void>) {
-  mkdirSync(root, { recursive: true, mode: 0o700 });
-  // SQLite releases the OS writer lock even if a polling process is killed mid-scan.
-  const lock = new DatabaseSync(join(root, 'writer.sqlite'));
-  try {
-    lock.exec('BEGIN IMMEDIATE');
-    await operation();
-  } finally { lock.close(); }
 }
 
 export async function platform(args: string[], root = resolve(process.env.HZ_PLATFORM_DIR || 'work/platform')) {
@@ -66,12 +59,14 @@ export async function platform(args: string[], root = resolve(process.env.HZ_PLA
   }
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     targets: { type: 'string' }, catalog: { type: 'string' }, every: { type: 'string' },
+    'provider-confirmed': { type: 'boolean' },
     github: { type: 'boolean' }, osv: { type: 'boolean' }, send: { type: 'boolean' },
   } });
   const [cmd, key, decision, reviewer] = positionals;
   if (!cmd || cmd === 'help') { console.log(usage); return; }
-  if (!['scan', 'pilot', 'preview', 'verify', 'review', 'notify'].includes(cmd) || positionals.length !== (cmd === 'review' ? 4 : 1)) throw new Error(usage);
-  if (cmd !== 'scan' && Object.keys(values).some(k => cmd !== 'notify' || k !== 'send')) throw new Error(usage);
+  if (!['scan', 'pilot', 'preview', 'verify', 'review', 'notify', 'reconcile'].includes(cmd) || positionals.length !== (cmd === 'review' ? 4 : cmd === 'reconcile' ? 3 : 1)) throw new Error(usage);
+  if (cmd !== 'reconcile' && values['provider-confirmed']) throw new Error(usage);
+  if (cmd !== 'scan' && Object.keys(values).some(k => cmd === 'reconcile' ? k !== 'provider-confirmed' : cmd !== 'notify' || k !== 'send')) throw new Error(usage);
   if (cmd === 'notify' ? !values.send : values.send) throw new Error('Only notify --send can deliver reports');
   if (cmd === 'scan' && !values.targets) throw new Error('Specify --targets FILE');
   if (cmd === 'preview') {
@@ -85,6 +80,7 @@ export async function platform(args: string[], root = resolve(process.env.HZ_PLA
   if (values.every !== undefined && (!Number.isInteger(seconds) || seconds < 60 || seconds > 86400)) throw new Error('Interval must be 60–86400 seconds');
   const run = () => exclusive(root, async () => {
     if (cmd === 'verify') { load(root); console.log('Evidence verified'); return; }
+    if (cmd === 'reconcile') return reconcile(root, key!, decision!, !!values['provider-confirmed']);
     if (cmd === 'notify') {
       const errors = await deliver(load(root).report, root, process.env);
       if (errors.length) throw new Error(errors.join('; '));
@@ -98,8 +94,9 @@ export async function platform(args: string[], root = resolve(process.env.HZ_PLA
       const config = cmd === 'pilot'
         ? pilotOptions()
         : optionsFor(values.targets!, values.catalog, !!values.osv, !!values.github);
-      bundle = await refresh(root, config);
-      bundle.report.scope = cmd === 'pilot' ? 'Local pilot · synthetic advisories' : config.live ? 'Live OSV lookup' : 'Local advisory catalog only';
+      const pilot = cmd === 'pilot' || config.catalog.some(a => /^PILOT-/i.test(a.id));
+      bundle = await refresh(root, config, pilot);
+      bundle.report.scope = pilot ? 'Local pilot · synthetic advisories' : config.live ? 'Live OSV lookup' : 'Local advisory catalog only';
     }
     const output = save(root, bundle, dashboard(bundle.report));
     const cases = bundle.report.assessments.flatMap(a => a.cases);

@@ -17,8 +17,9 @@ export function writeReport(ledger: Ledger, runDir: string, config: HzConfig, no
   const rows = buildRows(ledger.entries(), config, now);
   const html = join(runDir, 'morning-report.html');
   const md = join(runDir, 'morning-report.md');
-  atomic(html, renderHtml(rows, now));
-  atomic(md, renderMarkdown(rows, now));
+  const coverage = ledger.entries().findLast(e => e.type === 'note' && e.payload['event'] === 'feed-coverage')?.payload;
+  atomic(html, renderHtml(rows, now, undefined, coverage));
+  atomic(md, renderMarkdown(rows, now, coverage));
   return { html, md };
 }
 
@@ -32,7 +33,8 @@ export async function appendSummary(ledger: Ledger, runDir: string, config: HzCo
 
 /** Hourly Scribe tick: re-verify the whole chain, record the result, refresh the report. */
 export function scribeTick(ledger: Ledger, runDir: string, config: HzConfig, now: Date): { ok: boolean } {
-  const result = verifyLedger(ledger.path);
+  const result = ledger.entries().length === 0 ? { ok: true, entries: 0, problems: [] } : verifyLedger(ledger.path, ledger.runId);
+  if (!result.ok) throw new Error(`Cannot report: ${result.problems[0]?.message}`);
   ledger.append({ actor: 'scribe', type: 'chain-verify', payload: { ok: result.ok, entries: result.entries, problems: result.problems.length } });
   writeReport(ledger, runDir, config, now);
   ledger.append({ actor: 'scribe', type: 'report', payload: { files: ['morning-report.html', 'morning-report.md'] } });

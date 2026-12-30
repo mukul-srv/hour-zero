@@ -1,8 +1,11 @@
 import type { OsvRecord } from '../feed/osv.js';
+import { pythonName } from './inventory.js';
 import type { Component } from './types.js';
 
 export type Notice = Pick<Component, 'name' | 'ecosystem' | 'version'> & { id: string; summary: string; fixes: string[] };
-export const matches = (a: Notice, b: Component) => a.ecosystem === b.ecosystem && a.name === b.name && a.version === b.version;
+const sameName = (component: Component, name: string) => component.ecosystem === 'PyPI'
+  ? pythonName(component.name) === pythonName(name) : component.name === name;
+export const matches = (a: Notice, b: Component) => a.ecosystem === b.ecosystem && sameName(b, a.name) && a.version === b.version;
 
 export function parseNotices(raw: unknown): Notice[] {
   if (!Array.isArray(raw)) throw new Error('Advisory file must contain an array');
@@ -29,7 +32,7 @@ async function query(component: Component): Promise<Notice[]> {
       if (record.withdrawn) continue;
       const fixes = new Set<string>();
       for (const item of record.affected ?? []) {
-        if (item.package?.name !== name || item.package.ecosystem !== ecosystem) continue;
+        if (item.package?.ecosystem !== ecosystem || !item.package.name || !sameName(component, item.package.name)) continue;
         for (const range of item.ranges ?? []) {
           if (range.type === 'GIT') continue;
           for (const event of range.events) if (event.fixed) fixes.add(event.fixed);

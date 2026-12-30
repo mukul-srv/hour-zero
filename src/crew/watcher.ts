@@ -22,7 +22,7 @@ export function watch(advisory: Advisory, ledger: Ledger, state: RunState): Watc
       actor: 'watcher',
       type: 'note',
       advisoryId: canonicalId,
-      payload: { step: `dup:${advisory.feedItemId}`, event: 'duplicate-delivery', deliveredAs: advisory.deliveredAs, feedItemId: advisory.feedItemId },
+      payload: { step: `dup:${advisory.feedItemId}`, event: 'duplicate-delivery', aliases, deliveredAs: advisory.deliveredAs, feedItemId: advisory.feedItemId },
     });
     return { kind: 'duplicate', canonicalId };
   }

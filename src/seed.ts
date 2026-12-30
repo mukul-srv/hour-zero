@@ -16,7 +16,17 @@ export interface SeedItem extends Advisory {
   expected: { perRelease: Record<string, SeedExpectedRelease>; newAwarenessEntry: boolean };
 }
 
+export interface FeedCoverage {
+  kevTotal: number;
+  scanned: number;
+  failed: number;
+  skipped: number;
+  stale: number;
+  unresolved: number;
+}
+
 export interface Seed {
+  coverage?: FeedCoverage;
   releases: Record<string, { supportStatus: string; dependencies: Record<string, { version: string; role: string }> }>;
   items: SeedItem[];
 }

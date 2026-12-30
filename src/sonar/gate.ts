@@ -43,6 +43,8 @@ async function readOnce(host: string, projectKey: string, pr: string, token: str
   if (opts.headSha !== undefined && (await analysedSha(host, projectKey, pr, token, fetchImpl)) !== opts.headSha) return 'NONE';
   const url = `${host}/api/qualitygates/project_status?${new URLSearchParams({ projectKey, pullRequest: pr })}`;
   const status = ((await getJson(url, token, fetchImpl)) as { projectStatus?: { status?: string } } | undefined)?.projectStatus?.status;
+  // The status endpoint is keyed by PR number, not commit. Reject a new analysis racing this read.
+  if (status === 'OK' && opts.headSha !== undefined && (await analysedSha(host, projectKey, pr, token, fetchImpl)) !== opts.headSha) return 'NONE';
   return status === 'OK' ? 'OK' : status === 'ERROR' ? 'ERROR' : 'NONE';
 }
 

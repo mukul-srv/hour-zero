@@ -1,9 +1,12 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { effects } from '../src/crew/effects.js';
 import type { LedgerEntry } from '../src/contracts/types.js';
-import { ROOT } from '../src/config.js';
+import { loadConfig, ROOT } from '../src/config.js';
+import { runCrew } from '../src/crew/orchestrator.js';
+import { loadSeed } from '../src/seed.js';
 import { Ledger } from '../src/ledger/chain.js';
 import { verifyLedger } from '../src/ledger/verify.js';
 import { runFast, tmp } from './helpers.js';
@@ -12,6 +15,53 @@ const read = (path: string): LedgerEntry[] =>
   existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter((l) => l.endsWith('}')).map((l) => JSON.parse(l) as LedgerEntry) : [];
 
 describe('invariants on a full replay', () => {
+  it('assesses each live package and revision under one clock and reports incomplete empty scans', async () => {
+    const runDir = tmp();
+    const seed = loadSeed();
+    const sample = seed.items[0]!;
+    const config = { ...loadConfig(), replaySpeedup: 100000 };
+    const run = () => runCrew({ runDir, runId: 'live', seed, config });
+    seed.coverage = { kevTotal: 2, scanned: 2, failed: 0, skipped: 0, stale: 0, unresolved: 1 };
+    seed.items = [];
+    await run();
+    for (const ext of ['md', 'html']) expect(readFileSync(join(runDir, `morning-report.${ext}`), 'utf8')).toContain('Incomplete scan');
+    seed.coverage.unresolved = 0;
+    seed.items = ['alpha', 'beta', 'alpha'].map((name, i) => ({ ...sample, feedItemId: `live-${i}`, revision: `rev${i}`, package: { ...sample.package, name } }));
+    await run();
+    await run();
+    const entries = read(join(runDir, 'ledger.jsonl'));
+    expect(entries.filter(e => e.type === 'awareness')).toHaveLength(1);
+    expect(entries.filter(e => e.type === 'exposure')).toHaveLength(3 * config.tags.length);
+    for (const ext of ['md', 'html']) {
+      const report = readFileSync(join(runDir, `morning-report.${ext}`), 'utf8');
+      expect(report).toContain('beta (rev1)');
+      expect(report).toContain('0 unresolved');
+      expect(report).not.toContain('Incomplete scan');
+    }
+  });
+
+  it.each(['open', 'unavailable', 'merged'])('reconciles a lost merge response without repeating it: %s', async state => {
+    const dir = tmp();
+    const path = join(dir, 'ledger.jsonl');
+    const send = vi.spyOn(effects, 'mergeFix').mockImplementationOnce(() => { throw new Error('response lost'); });
+    const lookup = vi.spyOn(effects, 'isMerged').mockImplementationOnce(() => {
+      if (state === 'unavailable') throw new Error('offline');
+      return state === 'merged';
+    });
+    try {
+      await expect(runFast(dir)).rejects.toThrow('response lost');
+      const pr = send.mock.calls[0]![1].prRef;
+      expect(read(path).at(-1)?.payload).toMatchObject({ event: 'merge-attempt', prRef: pr });
+      await runFast(dir);
+      expect(send.mock.calls.filter(([, gate]) => gate.prRef === pr)).toHaveLength(1);
+      expect(lookup).toHaveBeenCalledOnce();
+      const mine = read(path).filter(e => e.payload['prRef'] === pr);
+      expect(mine.some(e => e.payload['merged'] === true)).toBe(state === 'merged');
+      expect(mine.some(e => e.payload['event'] === 'merge-uncertain')).toBe(state !== 'merged');
+      expect(verifyLedger(path).ok).toBe(true);
+    } finally { vi.restoreAllMocks(); }
+  });
+
   it('I1: one awareness per canonical advisory; the duplicate delivery adds none and keeps the clock', async () => {
     const dir = tmp();
     await runFast(dir);

@@ -1,7 +1,8 @@
 // Optional: the crew as a workflow of a Stepwell server (https://github.com/mukul-srv/stepwell). Only loaded when
 // HZ_STEPWELL_URL is set. The ledger and the reports stay in the run directory, so each run has a queue of its own and
 // only a process with that directory works on it.
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { exclusive } from '../state/exclusive.js';
 import { join } from 'node:path';
 import { Client, Worker, type Context } from 'stepwell';
 import { inThreads } from './effects.js';
@@ -12,8 +13,11 @@ const WORKFLOW = 'hour-zero-crew';
 const LIMITS = { timeout: 6 * 3_600_000, retry: { attempts: 20, max: 30_000 } };
 
 export async function runOnStepwell(opts: CrewOptions, server: { url: string; token?: string | undefined }): Promise<{ resumed: boolean }> {
+  return exclusive(opts.runDir, () => runLocked(opts, server));
+}
+
+async function runLocked(opts: CrewOptions, server: { url: string; token?: string | undefined }) {
   // A restart must repeat the input of the run, also in live mode, where a new scan can find other items.
-  mkdirSync(opts.runDir, { recursive: true });
   const file = join(opts.runDir, 'stepwell.json');
   if (!existsSync(file)) {
     writeFileSync(`${file}.tmp`, JSON.stringify({ config: opts.config, seed: opts.seed }));

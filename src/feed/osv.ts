@@ -4,7 +4,11 @@ export interface OsvRecord {
   aliases?: string[];
   summary?: string;
   withdrawn?: string;
-  affected?: Array<{ package?: { ecosystem: string; name: string }; ranges?: Array<{ type?: string; events: Array<{ introduced?: string; fixed?: string; last_affected?: string }> }> }>;
+  affected?: Array<{
+    package?: { ecosystem: string; name: string };
+    versions?: string[];
+    ranges?: Array<{ type?: string; events: Array<{ introduced?: string; fixed?: string; last_affected?: string; limit?: string }> }>;
+  }>;
 }
 
 /** OSV answered 404: it has no record under this id. Every other failure is a lookup failure. */

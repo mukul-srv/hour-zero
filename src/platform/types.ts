@@ -1,5 +1,6 @@
 // A snapshot contains data only. Never execute a monitored repository's code.
 export interface Snapshot {
+  provenance?: 'local-manifests' | 'local-manifests-pinned';
   repo: string;
   ref: string;
   revision: string;
@@ -46,6 +47,7 @@ export interface Case extends Finding {
 }
 
 export interface Assessment extends Inventory {
+  provenance?: Snapshot['provenance'];
   repo: string;
   ref: string;
   revision: string;
